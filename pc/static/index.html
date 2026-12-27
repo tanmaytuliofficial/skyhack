@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BUDDY by HackLab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css?v=5" />
+</head>
+<body>
+  <!-- Floating luxury pointer + dwell/hold progress ring -->
+  <div class="pinch-cursor" id="pinchCursor" aria-hidden="true">
+    <svg class="cursor-ring" viewBox="0 0 52 52">
+      <circle class="cursor-bg" cx="26" cy="26" r="20" />
+      <circle class="cursor-progress" id="cursorProgress" cx="26" cy="26" r="20" />
+      <circle class="cursor-dot" cx="26" cy="26" r="3.5" />
+    </svg>
+  </div>
+
+  <div class="hud">
+    <!-- Refined Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="/static/buddy_logo.png" alt="Buddy" class="brand-logo" />
+        <span class="brand-name">BUDDY</span>
+        <span class="brand-divider"></span>
+        <span class="brand-sub">HACKLAB</span>
+      </div>
+
+      <div class="top-controls">
+        <button class="cam-toggle" id="btnCamToggle" type="button" aria-pressed="false">
+          <span class="cam-dot"></span>
+          <span id="camToggleLabel">CAMERA OFF</span>
+        </button>
+        <span class="perf-badge" id="perfBadge">15 FPS CAP</span>
+      </div>
+
+      <div class="top-status">
+        <div class="status-item" id="pcStatus"><span class="s-dot online"></span><span>PC</span></div>
+        <div class="status-item offline" id="piStatus"><span class="s-dot"></span><span>PI</span></div>
+        <span class="clock" id="clock">00:00:00</span>
+      </div>
+    </header>
+
+    <!-- Zero-Scroll 3-Column Command Deck -->
+    <main class="grid">
+      <!-- Left: Minimal Luxury Action Tiles (PC / PI Panels) -->
+      <section class="panel left">
+        <div class="panel-head">
+          <span class="panel-title" id="leftPanelTitle">ACTIONS</span>
+          <div class="panel-tabs">
+            <button class="panel-tab active" data-panel="0" id="tabCmds" type="button">PC</button>
+            <button class="panel-tab" data-panel="1" id="tabPi" type="button">PI</button>
+          </div>
+        </div>
+
+        <div class="pi-offline-banner" id="piOfflineBanner" hidden>
+          Raspberry Pi is offline. Connect Pi to unlock visor controls.
+        </div>
+
+        <!-- Panel 0: PC Actions (Clean Monoline SVG Icons) -->
+        <div class="tile-grid" id="panelCmds">
+          <button class="tile" data-action="open_chrome" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.2M8.9 13.7L4.8 6.6M15.1 13.7L11 20.8"/></svg>
+            <span class="tile-lbl">Chrome</span>
+          </button>
+          <button class="tile" data-action="open_youtube" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="3.5"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>
+            <span class="tile-lbl">YouTube</span>
+          </button>
+          <button class="tile" data-action="dev_mode" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 5l-3 14"/></svg>
+            <span class="tile-lbl">Developer</span>
+          </button>
+          <button class="tile" data-action="focus_mode" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="tile-lbl">Focus</span>
+          </button>
+          <button class="tile" data-action="recording_mode" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>
+            <span class="tile-lbl">Record</span>
+          </button>
+          <button class="tile" data-action="screenshot" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M4 9V6a2 2 0 012-2h3M15 4h3a2 2 0 012 2v3M20 15v3a2 2 0 01-2 2h-3M9 20H6a2 2 0 01-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg>
+            <span class="tile-lbl">Screenshot</span>
+          </button>
+          <button class="tile" data-action="analyze_screen" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+            <span class="tile-lbl">Read Screen</span>
+          </button>
+          <button class="tile" data-action="system_status" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M4 17l4-5 4 3 4-7 4 4"/></svg>
+            <span class="tile-lbl">Diagnostics</span>
+          </button>
+          <button class="tile" data-action="play_pause" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M6 7l7 5-7 5zM16 7v10M19 7v10"/></svg>
+            <span class="tile-lbl">Play / Pause</span>
+          </button>
+          <button class="tile" data-action="close_tab" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+            <span class="tile-lbl">Close Tab</span>
+          </button>
+          <button class="tile" data-action="mute" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5zM16 9l5 6M21 9l-5 6"/></svg>
+            <span class="tile-lbl">Mute</span>
+          </button>
+          <button class="tile danger-tile" data-action="clear_logs" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+            <span class="tile-lbl">Clear Logs</span>
+          </button>
+        </div>
+
+        <!-- Panel 1: Pi Visor Expressions & Clock -->
+        <div class="tile-grid" id="panelPi" hidden>
+          <button class="tile pi-tile" data-action="pi_happy" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M5 14c1.5-4 4.5-4 6 0M13 14c1.5-4 4.5-4 6 0"/></svg>
+            <span class="tile-lbl">Happy</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_angry" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M4 8l6 3M20 8l-6 3"/><rect x="5" y="13" width="5" height="3" rx="1"/><rect x="14" y="13" width="5" height="3" rx="1"/></svg>
+            <span class="tile-lbl">Angry</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_love" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M12 19s-7-4.5-7-9.2A4 4 0 0112 7a4 4 0 017 2.8C19 14.5 12 19 12 19z"/></svg>
+            <span class="tile-lbl">Love</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_cool" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="8" width="7.5" height="5" rx="1.5"/><rect x="13.5" y="8" width="7.5" height="5" rx="1.5"/><path d="M10.5 10.5h3M9 16.5c2 1.2 4 1.2 6 0"/></svg>
+            <span class="tile-lbl">Cool</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_sad" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M5 10c1.5 2.5 4 2.5 5.5 0M13.5 10c1.5 2.5 4 2.5 5.5 0M8.5 17c2-2 5-2 7 0"/></svg>
+            <span class="tile-lbl">Sad</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_wink" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M5 8l4.5 4L5 16M13.5 13c1.5-3.5 4.5-3.5 6 0"/></svg>
+            <span class="tile-lbl">Wink</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_sleepy" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M4 13h6M14 13h6M16 6h4l-4 4h4"/></svg>
+            <span class="tile-lbl">Sleepy</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_clock" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5v5l3.5 2"/></svg>
+            <span class="tile-lbl">Desk Clock</span>
+          </button>
+          <button class="tile pi-tile" data-action="pi_normal" data-pi-only="true" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M6 8l4.5 4L6 16M12.5 16H19"/></svg>
+            <span class="tile-lbl">Visor Idle</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Center: Seamless Luxury Viewport + Transcript + Controls -->
+      <section class="center">
+        <div class="cam-stage" id="camStage" data-state="STANDBY">
+          <div class="corner tl"></div><div class="corner tr"></div>
+          <div class="corner bl"></div><div class="corner br"></div>
+
+          <video id="webcam" autoplay playsinline muted></video>
+          <canvas id="skeletonCanvas" width="640" height="480"></canvas>
+
+          <div class="cam-standby" id="camStandby">
+            <div class="reticle">
+              <div class="reticle-ring r1"></div>
+              <div class="reticle-ring r2"></div>
+              <div class="reticle-core">
+                <div class="state-label" id="stateLabel">STANDBY</div>
+                <div class="state-sub" id="stateDetail">Camera off · 0% idle load</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-hud-top">
+            <span class="stage-chip" id="gestureChip">IDLE</span>
+            <span class="stage-chip" id="targetChip">PC</span>
+          </div>
+
+          <div class="stage-hud-bot">
+            <div class="mic-mini">
+              <canvas id="waveform" width="96" height="18"></canvas>
+              <span id="micRms">0.000</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sleek Single-Row Transcript & Command Bar -->
+        <div class="command-dock">
+          <div class="transcript-row">
+            <div class="tr-item">
+              <span class="tr-lbl">CMD</span>
+              <span class="tr-val" id="currentCommand">—</span>
+            </div>
+            <span class="tr-div"></span>
+            <div class="tr-item">
+              <span class="tr-lbl">VOICE</span>
+              <span class="tr-val accent" id="lastTranscript">—</span>
+            </div>
+          </div>
+
+          <div class="input-row">
+            <input id="cmdInput" type="text" placeholder="Ask Buddy or type a command…" />
+            <button class="btn primary" id="sendCmdBtn" type="button">Send</button>
+            <button class="btn" id="btnListen" type="button">Listen</button>
+            <button class="btn danger" id="btnStop" type="button">Stop</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Target Toggle, Clean Telemetry, Luxury Rotary Dials, Log -->
+      <section class="panel right">
+        <div class="target-toggle" role="group" aria-label="Target device">
+          <button class="target-btn active" id="targetPc" data-target="pc" type="button">PC</button>
+          <button class="target-btn" id="targetPi" data-target="pi" type="button">PI</button>
+        </div>
+        <div class="target-note" id="targetNote">Active target: Windows PC</div>
+
+        <div class="divider"></div>
+
+        <div class="metrics-pair">
+          <div class="metric">
+            <div class="metric-row"><span>CPU</span><span id="cpuVal">0%</span></div>
+            <div class="bar"><div class="fill" id="cpuBar"></div></div>
+          </div>
+          <div class="metric">
+            <div class="metric-row"><span>RAM</span><span id="ramVal">0%</span></div>
+            <div class="bar"><div class="fill" id="ramBar"></div></div>
+          </div>
+        </div>
+        <div class="metric-inline">
+          <span id="ramSub">0 / 0 GB</span>
+          <span id="diskVal">C:-- G:--</span>
+          <span id="netVal">0/0 K</span>
+          <span id="uptimeVal">0s</span>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="panel-head">
+          <span class="panel-title">LEVELS</span>
+          <span class="muted-tag">Pinch or Drag</span>
+        </div>
+        <div class="dials-row">
+          <div class="dial" id="dialVolume" data-dial="volume" data-value="50" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0">
+            <svg viewBox="0 0 100 100" class="dial-svg">
+              <circle class="dial-track" cx="50" cy="50" r="38" />
+              <circle class="dial-arc" id="arcVolume" cx="50" cy="50" r="38" />
+            </svg>
+            <div class="dial-center">
+              <span class="dial-val" id="valVolume">50</span>
+              <span class="dial-lbl">VOL %</span>
+            </div>
+          </div>
+          <div class="dial" id="dialBrightness" data-dial="brightness" data-value="70" role="slider" aria-label="Brightness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" tabindex="0">
+            <svg viewBox="0 0 100 100" class="dial-svg">
+              <circle class="dial-track" cx="50" cy="50" r="38" />
+              <circle class="dial-arc" id="arcBrightness" cx="50" cy="50" r="38" />
+            </svg>
+            <div class="dial-center">
+              <span class="dial-val" id="valBrightness">70</span>
+              <span class="dial-lbl">BRIGHT %</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="panel-head">
+          <span class="panel-title">ACTIVITY</span>
+          <button class="mini-link" id="btnStatus" type="button">Check</button>
+        </div>
+        <div class="agent-box" id="agentActivity">Idle</div>
+        <div class="log-list" id="logList"></div>
+      </section>
+    </main>
+
+    <!-- Floating Minimal Gesture Legend Pill -->
+    <footer class="legend">
+      <div class="legend-item"><b>Point</b> Cursor</div>
+      <div class="legend-sep"></div>
+      <div class="legend-item"><b>Hover 0.65s</b> Click</div>
+      <div class="legend-sep"></div>
+      <div class="legend-item"><b>Pinch + Drag</b> Dial</div>
+      <div class="legend-sep"></div>
+      <div class="legend-item"><b>Palm 0.7s</b> Listen</div>
+      <div class="legend-sep"></div>
+      <div class="legend-item"><b>Fist 0.7s</b> Stop</div>
+      <div class="legend-sep"></div>
+      <div class="legend-item"><b>Thumbs Up</b> Play/Pause</div>
+      <div class="legend-sep"></div>
+      <div class="legend-item"><b>Peace</b> Switch Panel</div>
+    </footer>
+  </div>
+
+  <script type="module" src="/static/app.js?v=8"></script>
+</body>
+</html>

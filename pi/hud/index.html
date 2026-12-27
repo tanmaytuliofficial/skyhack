@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BUDDY — Raspberry Pi</title>
+  <link rel="stylesheet" href="./style.css?v=6" />
+</head>
+<body>
+  <div class="pi-stage" id="stage" data-state="STANDBY">
+    <!-- Minimal top status strip -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./buddy_logo.png" alt="Buddy logo" style="width:20px;height:20px;border-radius:6px;object-fit:cover;" />
+        <span class="brand-name">BUDDY</span>
+        <span class="brand-sub">BY HACKLAB</span>
+      </div>
+      <div class="top-status">
+        <span class="pill offline" id="pcStatus">PC: --</span>
+        <span class="pill offline" id="piStatus">PI: --</span>
+        <span class="mini-stat" id="miniTelemetry">CPU --% · RAM --%</span>
+        <span class="clock" id="clock">00:00:00</span>
+      </div>
+    </header>
+
+    <!-- Center HackLab Buddy Visor Face -->
+    <main class="visor-wrap">
+      <div class="visor" id="visor" role="button" tabindex="0" aria-label="BUDDY Visor Face — tap to cycle expressions">
+        <div class="visor-sheen"></div>
+        <div class="visor-scan"></div>
+
+        <!-- SVG Eyes / Reactions -->
+        <svg class="face-svg" id="faceSvg" viewBox="0 0 420 220" role="img" aria-label="BUDDY expressive face">
+          <defs>
+            <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- STANDBY / LISTENING / PROCESSING / PLANNING / SPEAKING: >_ -->
+          <g class="expr expr-prompt" filter="url(#glow)">
+            <g class="eye-left">
+              <path class="glyph" d="M 92 64 L 154 110 L 92 156" />
+            </g>
+            <g class="eye-right">
+              <path class="glyph" d="M 218 158 L 326 158" />
+            </g>
+          </g>
+
+          <!-- EXECUTING: >>_ -->
+          <g class="expr expr-exec" filter="url(#glow)">
+            <path class="glyph exec-a" d="M 74 68 L 128 110 L 74 152" />
+            <path class="glyph exec-b" d="M 134 68 L 188 110 L 134 152" />
+            <path class="glyph exec-u" d="M 224 158 L 336 158" />
+          </g>
+
+          <!-- HAPPY: ^ ^ -->
+          <g class="expr expr-happy" filter="url(#glow)">
+            <path class="glyph" d="M 86 134 Q 134 56 182 134" />
+            <path class="glyph" d="M 238 134 Q 286 56 334 134" />
+          </g>
+
+          <!-- LOVE: Heart Eyes -->
+          <g class="expr expr-love" filter="url(#glow)">
+            <path class="heart h1" d="M 134 148 C 134 148 80 112 80 78 C 80 58 96 46 112 46 C 122 46 130 52 134 60 C 138 52 146 46 156 46 C 172 46 188 58 188 78 C 188 112 134 148 134 148 Z" />
+            <path class="heart h2" d="M 286 148 C 286 148 232 112 232 78 C 232 58 248 46 264 46 C 274 46 282 52 286 60 C 290 52 298 46 308 46 C 324 46 340 58 340 78 C 340 112 286 148 286 148 Z" />
+          </g>
+
+          <!-- ANGRY: Fierce slanted eyes + brows -->
+          <g class="expr expr-angry" filter="url(#glow)">
+            <path class="glyph" d="M 78 62 L 176 96" />
+            <path class="glyph" d="M 342 62 L 244 96" />
+            <rect class="solid-eye" x="96" y="106" width="66" height="32" rx="14" />
+            <rect class="solid-eye" x="258" y="106" width="66" height="32" rx="14" />
+          </g>
+
+          <!-- SAD: Drooping eyes + animated teardrop -->
+          <g class="expr expr-sad" filter="url(#glow)">
+            <path class="glyph" d="M 88 106 Q 134 142 180 100" />
+            <path class="glyph" d="M 240 100 Q 286 142 332 106" />
+            <path class="glyph mouth-sad" d="M 176 164 Q 210 144 244 164" />
+            <path class="tear" d="M 312 128 C 322 146 322 158 312 162 C 302 158 302 146 312 128 Z" />
+          </g>
+
+          <!-- SURPRISED: Wide O O + tiny o mouth -->
+          <g class="expr expr-surprised" filter="url(#glow)">
+            <circle class="glyph" cx="130" cy="100" r="38" />
+            <circle class="glyph" cx="290" cy="100" r="38" />
+            <circle class="solid-eye" cx="210" cy="158" r="11" />
+          </g>
+
+          <!-- WINK: > ^ -->
+          <g class="expr expr-wink" filter="url(#glow)">
+            <path class="glyph" d="M 92 64 L 154 110 L 92 156" />
+            <path class="glyph" d="M 236 130 Q 286 58 336 130" />
+          </g>
+
+          <!-- SLEEPY: - - + floating z -->
+          <g class="expr expr-sleepy" filter="url(#glow)">
+            <path class="glyph" d="M 88 122 L 176 122" />
+            <path class="glyph" d="M 244 122 L 332 122" />
+            <text class="zzz z1" x="330" y="72">z</text>
+            <text class="zzz z2" x="358" y="48">Z</text>
+          </g>
+
+          <!-- COOL: Shades visor -->
+          <g class="expr expr-cool" filter="url(#glow)">
+            <rect class="solid-eye" x="62" y="72" width="124" height="62" rx="18" />
+            <rect class="solid-eye" x="234" y="72" width="124" height="62" rx="18" />
+            <path class="glyph" d="M 186 98 L 234 98" />
+            <path class="glyph" d="M 176 158 Q 210 174 246 154" />
+          </g>
+
+          <!-- ERROR: x_x -->
+          <g class="expr expr-error" filter="url(#glow)">
+            <path class="glyph" d="M 92 78 L 150 136 M 150 78 L 92 136" />
+            <path class="glyph" d="M 184 156 L 236 156" />
+            <path class="glyph" d="M 270 78 L 328 136 M 328 78 L 270 136" />
+          </g>
+
+          <!-- PROCESSING dots overlay -->
+          <g class="expr-dots" filter="url(#glow)">
+            <circle class="dot d1" cx="238" cy="126" r="10" />
+            <circle class="dot d2" cx="272" cy="126" r="10" />
+            <circle class="dot d3" cx="306" cy="126" r="10" />
+          </g>
+
+          <!-- Real microphone RMS reactive bar (zero fake values) -->
+          <rect class="mic-bar" id="micBar" x="110" y="186" width="200" height="8" rx="4" />
+        </svg>
+
+        <!-- Big Crisp Answer Overlay (for Time, Date, Capital of Haryana, etc.) -->
+        <div class="answer-card" id="answerCard" aria-live="polite">
+          <div class="answer-text" id="answerText"></div>
+        </div>
+
+        <!-- Giant Desk Clock / Focus Mode Overlay -->
+        <div class="clock-card" id="clockCard" aria-live="off">
+          <div class="clock-mode-pill" id="clockModePill">FOCUS MODE</div>
+          <div class="clock-big" id="clockBig">12:00</div>
+          <div class="clock-meta" id="clockMeta">Fri, 25 Dec · CPU --%</div>
+        </div>
+
+        <div class="visor-progress"></div>
+      </div>
+
+      <!-- Live State / Transcript Caption -->
+      <div class="caption">
+        <div class="state-badge" id="stateLabel">STANDBY</div>
+        <div class="caption-text" id="captionText">Ready — tap visor to react</div>
+      </div>
+    </main>
+
+    <!-- Compact bottom dock (kiosk-friendly) -->
+    <footer class="dock">
+      <div class="dock-left">
+        <button class="btn primary" id="btnListen" type="button">LISTEN</button>
+        <button class="btn danger" id="btnStop" type="button">STOP</button>
+        <button class="btn" id="btnStatus" type="button">STATUS</button>
+        <button class="btn ghost" id="btnClear" type="button">CLEAR</button>
+      </div>
+      <div class="dock-right" id="reactionBar" aria-label="Reaction previews">
+        <button class="chip" data-react="STANDBY" type="button">Idle</button>
+        <button class="chip" data-react="LISTENING" type="button">Listen</button>
+        <button class="chip" data-react="PROCESSING" type="button">Think</button>
+        <button class="chip" data-react="HAPPY" type="button">Happy</button>
+        <button class="chip" data-react="LOVE" type="button">Love</button>
+        <button class="chip" data-react="ANGRY" type="button">Angry</button>
+        <button class="chip" data-react="SAD" type="button">Sad</button>
+        <button class="chip" data-react="SURPRISED" type="button">Wow</button>
+        <button class="chip" data-react="WINK" type="button">Wink</button>
+        <button class="chip" data-react="COOL" type="button">Cool</button>
+        <button class="chip" data-react="SLEEPY" type="button">Sleep</button>
+        <button class="chip" data-react="ERROR" type="button">Error</button>
+      </div>
+    </footer>
+  </div>
+  <script src="./app.js?v=6"></script>
+</body>
+</html>

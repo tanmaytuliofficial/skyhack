@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BUDDY — The Desk Bot That Actually Gets You</title>
+  <meta name="description" content="Built by HackLab. Talk to it, wave a hand, flash a peace sign — Buddy runs your desk, answers questions, and shows its mood on a tiny pocket screen." />
+  <meta property="og:title" content="BUDDY by HackLab — My Desk Bot" />
+  <meta property="og:description" content="No boring menus. No constant pinching. Just talk, wave, and let Buddy run your desk." />
+  <meta property="og:image" content="./assets/console_v5.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="./assets/buddy_logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <div class="glow g1"></div>
+    <div class="glow g2"></div>
+    <div class="glow g3"></div>
+  </div>
+
+  <!-- Floating Nav -->
+  <header class="nav-wrap">
+    <nav class="nav">
+      <a class="brand" href="#top">
+        <img src="./assets/buddy_logo.png" alt="Buddy mascot" />
+        <span>BUDDY</span>
+      </a>
+      <div class="nav-links">
+        <a href="#vibe">What It Does</a>
+        <a href="#moods">Moods</a>
+        <a href="#hands">Hand Controls</a>
+        <a href="#modes">Modes</a>
+        <a href="#glowup">Glow-Up</a>
+      </div>
+      <button class="share-pill" id="btnShareTop" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 14v4a2 2 0 002 2h10a2 2 0 002-2v-4"/></svg>
+        <span>Share</span>
+      </button>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero container">
+      <div class="hero-copy">
+        <div class="eyebrow">
+          <span class="pulse-dot"></span>
+          <span>MADE BY HACKLAB · REAL DESK SETUP</span>
+        </div>
+        <h1>I built a tiny desk buddy that <span class="grad-cyan">actually gets me.</span></h1>
+        <p class="lead">
+          Talk to it like a friend. Point at a button to click. Flash a peace sign to flip screens.
+          It opens my apps, answers random late-night questions, and reacts with animated eyes on a pocket display next to my laptop.
+        </p>
+        <div class="hero-cta">
+          <a class="btn-solid" href="#moods">Play with its moods</a>
+          <button class="btn-ghost" id="btnCopyHero" type="button">Copy share link</button>
+        </div>
+        <div class="hero-micro">
+          <span><b>15</b> moods</span>
+          <span class="dot-sep"></span>
+          <span><b>7</b> easy hand moves</span>
+          <span class="dot-sep"></span>
+          <span><b>0</b> boring menus</span>
+        </div>
+      </div>
+
+      <div class="hero-stage">
+        <div class="hero-frame">
+          <div class="frame-bar">
+            <span></span><span></span><span></span>
+            <p>buddy.desk / live control deck</p>
+          </div>
+          <img src="./assets/console_v5.png" alt="Buddy dark glass desktop control deck with action tiles, camera viewport, and rotary volume and brightness dials" />
+        </div>
+        <div class="sticker-card">
+          <img src="./assets/buddy_logo.png" alt="Buddy mascot icon" />
+          <div>
+            <strong>Say hi.</strong>
+            <span>It literally blinks back.</span>
+          </div>
+        </div>
+        <div class="sticker-tag">Zero keyboard needed</div>
+      </div>
+    </section>
+
+    <!-- Kinetic Marquee -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track">
+        <span>TALK LIKE A HUMAN</span><i>•</i>
+        <span>NO AWKWARD PINCHING</span><i>•</i>
+        <span>15 LIVE EXPRESSIONS</span><i>•</i>
+        <span>ONE-WORD DESK MODES</span><i>•</i>
+        <span>ACTUAL POCKET SCREEN</span><i>•</i>
+        <span>READS YOUR SCREEN</span><i>•</i>
+        <span>TALK LIKE A HUMAN</span><i>•</i>
+        <span>NO AWKWARD PINCHING</span><i>•</i>
+        <span>15 LIVE EXPRESSIONS</span><i>•</i>
+        <span>ONE-WORD DESK MODES</span><i>•</i>
+        <span>ACTUAL POCKET SCREEN</span><i>•</i>
+        <span>READS YOUR SCREEN</span><i>•</i>
+      </div>
+    </div>
+
+    <!-- Bento Grid: Zero-Jargon Features -->
+    <section class="section container" id="vibe">
+      <div class="section-head">
+        <span class="kicker">WHAT IT ACTUALLY DOES</span>
+        <h2>Less "robot assistant." More <span class="grad-mint">roommate who helps.</span></h2>
+        <p>No weird commands to memorize. Just say or point at what you want.</p>
+      </div>
+
+      <div class="bento">
+        <article class="card bento-wide">
+          <div class="card-tag">CHATS LIKE A FRIEND</div>
+          <h3>Remembers what you were literally just talking about.</h3>
+          <p>Ask something quick, follow up naturally, or say "close it", "pause it", "louder", or "do that again." Buddy keeps up without making you repeat yourself.</p>
+          <div class="chat-demo">
+            <div class="bubble you">"What's the capital of Haryana?"</div>
+            <div class="bubble bot"><span>BUDDY</span> Chandigarh. Need anything else?</div>
+            <div class="bubble you">"What is it famous for?"</div>
+            <div class="bubble bot"><span>BUDDY</span> Rock Garden, Sukhna Lake, clean wide roads, and solid chai vibes.</div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-tag amber">CHAIN ACTIONS</div>
+          <h3>One sentence. Whole vibe handled.</h3>
+          <p>Say <em>"open YouTube, search chill beats, scroll down"</em> and sit back while Buddy knocks out every step in order.</p>
+          <div class="step-pills">
+            <span>01 Open YouTube</span>
+            <span>02 Search</span>
+            <span>03 Scroll</span>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-tag mint">SCREEN EYES</div>
+          <h3>"Wait — what's on my screen?"</h3>
+          <p>Instead of explaining what popped up, just ask. Buddy takes a quick glance and summarizes what you're looking at in plain English.</p>
+          <div class="mini-preview">
+            <div class="eye-pill">Quick look</div>
+            <p>"You've got Chrome open on a fresh tab — ready to go."</p>
+          </div>
+        </article>
+
+        <article class="card bento-wide photo-card">
+          <div class="photo-copy">
+            <div class="card-tag coral">REAL HARDWARE</div>
+            <h3>It's not just a window. It lives on my desk.</h3>
+            <p>A tiny pocket display sits right next to my laptop with real buttons on the side. It shows Buddy's mood, pops up quick answers when I ask a question, and flips into a giant calm desk clock at night.</p>
+            <ul class="clean-list">
+              <li>Lights up when listening or thinking</li>
+              <li>Auto-hides answers so its face stays clean</li>
+              <li>Turns sleepy after 11 PM (same, honestly)</li>
+            </ul>
+          </div>
+          <div class="photo-wrap">
+            <img src="./assets/desk_bot.jpg" alt="Real pocket desk display showing Buddy answering a question in glowing cyan text" />
+            <span class="photo-caption">Actual photo from my desk</span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Interactive Mood Playground -->
+    <section class="section container" id="moods">
+      <div class="section-head center">
+        <span class="kicker">TRY IT RIGHT HERE</span>
+        <h2>15 moods. Zero poker face.</h2>
+        <p>Tap any vibe below and watch Buddy's pocket screen react live.</p>
+      </div>
+
+      <div class="playground">
+        <div class="visor-shell" id="visorShell" data-mood="standby">
+          <div class="visor-top">
+            <span class="visor-brand"><img src="./assets/buddy_logo.png" alt="" /> BUDDY</span>
+            <div class="visor-dots"><span class="on">PC</span><span class="on">DESK</span></div>
+          </div>
+          <div class="visor-screen">
+            <svg id="visorFace" viewBox="0 0 320 140" aria-label="Interactive Buddy animated eyes">
+              <!-- Populated & animated cleanly by script.js -->
+            </svg>
+            <div class="visor-clock" id="visorClock" hidden>00:00</div>
+          </div>
+          <div class="visor-status">
+            <strong id="visorMoodTitle">STANDBY</strong>
+            <p id="visorReply">Chilling right here. Tap a mood to poke me.</p>
+          </div>
+        </div>
+
+        <div class="mood-panel">
+          <div class="mood-grid" id="moodGrid">
+            <!-- Buttons populated by script.js -->
+          </div>
+          <div class="mood-note">
+            Real desk bot switches moods automatically when you talk, get an answer, or just leave it vibing.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Zero-Jargon Hand Gestures -->
+    <section class="section container" id="hands">
+      <div class="section-head">
+        <span class="kicker">HAND CONTROLS</span>
+        <h2>No mouse? <span class="grad-cyan">Point at the air.</span></h2>
+        <p>Pinching gets tiring fast. So we made clicking effortless — just rest your finger on a button and let the ring fill up.</p>
+      </div>
+
+      <div class="gesture-grid">
+        <article class="g-card">
+          <div class="g-icon"><svg viewBox="0 0 24 24"><path d="M12 19V6M9 9l3-3 3 3"/><circle cx="12" cy="6" r="2.2"/></svg></div>
+          <span class="g-time">Instant</span>
+          <h3>Point</h3>
+          <p>Your index finger moves the glowing pointer smoothly across the deck.</p>
+        </article>
+        <article class="g-card featured">
+          <div class="g-icon amber"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></div>
+          <span class="g-time amber">0.65 sec</span>
+          <h3>Hover Click</h3>
+          <p>Hold your finger on any button until the amber ring closes. Way easier than pinching.</p>
+        </article>
+        <article class="g-card">
+          <div class="g-icon"><svg viewBox="0 0 24 24"><path d="M9 19v-8a1.5 1.5 0 013 0v8M12 12V6a1.5 1.5 0 013 0v13M8 14h8"/></svg></div>
+          <span class="g-time">0.65 sec</span>
+          <h3>Peace Sign</h3>
+          <p>Flip effortlessly between your PC buttons and your robot's mood panel.</p>
+        </article>
+        <article class="g-card">
+          <div class="g-icon"><svg viewBox="0 0 24 24"><path d="M7 11v9H4v-9h3zM7 11l4-7a2 2 0 012 2v4h5.5a2 2 0 012 2.3l-1.2 6A2 2 0 0117.3 20H7"/></svg></div>
+          <span class="g-time">0.60 sec</span>
+          <h3>Thumbs Up</h3>
+          <p>Pause or play whatever music or video you've got running.</p>
+        </article>
+        <article class="g-card">
+          <div class="g-icon mint"><svg viewBox="0 0 24 24"><path d="M12 3v9M8 5v7M16 5v7M5 10v5a7 7 0 0014 0v-4"/></svg></div>
+          <span class="g-time mint">0.70 sec</span>
+          <h3>Open Palm</h3>
+          <p>Hold your hand up like "hey" — Buddy immediately starts listening.</p>
+        </article>
+        <article class="g-card">
+          <div class="g-icon coral"><svg viewBox="0 0 24 24"><rect x="6" y="8" width="12" height="10" rx="4"/><path d="M9 8V6M12 8V5M15 8V6"/></svg></div>
+          <span class="g-time coral">0.70 sec</span>
+          <h3>Fist</h3>
+          <p>The instant chill-out button. Stops listening and halts actions fast.</p>
+        </article>
+        <article class="g-card g-wide">
+          <div class="g-icon amber"><svg viewBox="0 0 24 24"><path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/></svg></div>
+          <div>
+            <span class="g-time amber">Volume &amp; Brightness</span>
+            <h3>Pinch &amp; slide like a dimmer knob</h3>
+            <p>Want to turn the lights down or blast a song? Grab either circular dial and slide up or down in the air.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- One-Word Desk Modes -->
+    <section class="section container" id="modes">
+      <div class="section-head">
+        <span class="kicker">INSTANT DESK MODES</span>
+        <h2>One word. Whole room shifts.</h2>
+        <p>Click a mode to see what Buddy flips on (and clears out).</p>
+      </div>
+
+      <div class="modes-box">
+        <div class="mode-tabs" role="tablist">
+          <button class="mode-tab active" data-mode="dev" type="button">Developer</button>
+          <button class="mode-tab" data-mode="focus" type="button">Focus</button>
+          <button class="mode-tab" data-mode="record" type="button">Record</button>
+        </div>
+        <div class="mode-display" id="modeDisplay">
+          <div class="mode-copy">
+            <span class="card-tag" id="modeTag">LOCK IN &amp; BUILD</span>
+            <h3 id="modeTitle">Developer Mode</h3>
+            <p id="modeDesc">Pops up your main browser, code space, and command window — then tucks away every other distracting window in one second.</p>
+          </div>
+          <div class="mode-chips" id="modeChips"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Before / After Glow-Up Slider -->
+    <section class="section container" id="glowup">
+      <div class="section-head center">
+        <span class="kicker">THE GLOW-UP</span>
+        <h2>From "kinda boxy" to <span class="grad-cyan">actually clean.</span></h2>
+        <p>Drag the handle left &amp; right to compare Day 1 vs the new frosted-glass deck.</p>
+      </div>
+
+      <div class="compare" id="compare">
+        <img src="./assets/console_v5.png" alt="New frosted glass Buddy deck" class="cmp-img" />
+        <div class="cmp-after" id="cmpBefore">
+          <img src="./assets/console_old.png" alt="Earlier Day 1 Buddy deck prototype" class="cmp-img" />
+        </div>
+        <span class="cmp-label left">DAY 1</span>
+        <span class="cmp-label right">NOW</span>
+        <div class="cmp-handle" id="cmpHandle" aria-hidden="true"><span>↔</span></div>
+        <input type="range" min="0" max="100" value="44" id="cmpRange" aria-label="Compare Day 1 UI and current Buddy UI" />
+      </div>
+    </section>
+
+    <!-- Simple Stats + Honest Privacy Note -->
+    <section class="section container">
+      <div class="stats-row">
+        <div class="stat">
+          <strong>15</strong>
+          <span>animated moods on the pocket screen</span>
+        </div>
+        <div class="stat">
+          <strong>3</strong>
+          <span>instant desk setups with one word</span>
+        </div>
+        <div class="stat">
+          <strong>0</strong>
+          <span>weird tech skills needed to use it</span>
+        </div>
+      </div>
+
+      <div class="privacy-card">
+        <div>
+          <span class="card-tag mint">PRIVATE BY DESIGN</span>
+          <h3>Your PC stays yours.</h3>
+          <p>This website is just a clean showcase — zero accounts, zero tracking, zero access to your computer. The real Buddy runs on your own desk and only follows a short, safe list of actions you allow.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Share / Footer CTA -->
+    <section class="share-cta container">
+      <img src="./assets/buddy_logo.png" alt="Buddy mascot" class="cta-mascot" />
+      <h2>Wanna show your friends?</h2>
+      <p>Drop them the link — they can poke Buddy's moods right on their phone.</p>
+      <div class="cta-actions">
+        <button class="btn-solid" id="btnShareBottom" type="button">Copy Share Link</button>
+        <a class="btn-ghost" id="btnWhatsApp" href="#" target="_blank" rel="noopener">Share on WhatsApp</a>
+        <a class="btn-ghost" id="btnPostX" href="#" target="_blank" rel="noopener">Post on X</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <span>Built by <strong>HackLab</strong> · Made with late-night energy &amp; zero sleep.</span>
+    <span class="muted">Buddy Showcase · Safe Static Edition</span>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">Link copied — go flex it.</div>
+
+  <script src="./script.js?v=2"></script>
+</body>
+</html>

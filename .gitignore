@@ -1,0 +1,30 @@
+# Secrets & local state (never commit these!)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.keystore
+*.session
+
+# Runtime data, logs, caches & downloaded models
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.jsonl
+logs/
+cache/
+data/
+models/
+dist/
+
+# Python / Node environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+node_modules/
