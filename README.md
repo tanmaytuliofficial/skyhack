@@ -1,170 +1,189 @@
 <div align="center">
 
-<img src="showcase/assets/buddy_logo.png" alt="BUDDY by HackLab mascot" width="96"/>
+<img src="showcase/assets/buddy_logo.png" alt="BUDDY by HackLab mascot" width="92"/>
 
 # BUDDY by HackLab (`skyhack`)
 
-**Local-first Windows 11 + Raspberry Pi 4 AI desk companion — voice, Dynamic Island, hand gestures, universal web vision agent, and a 3.2" smart visor.**
+**Stealth monochrome Windows 11 + Phone + Raspberry Pi 4 AI OS — continuous voice, auto-expanding Dynamic Island, 2-hand + body tracking, Air Strings, AirKeys paper keyboard, native UIA automation, and a global phone remote.**
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%2B%20Pi%204-0078D4?style=flat-square)
-![UI](https://img.shields.io/badge/HUD-Frosted%20Glass%20%2B%20MediaPipe-35e0ff?style=flat-square)
-![Budget](https://img.shields.io/badge/API%20Cost-Free%20Tier%20Ready-22c55e?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.10%2B-18181b?style=flat-square&logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Web%20%7C%20Pi%204-27272a?style=flat-square)
+![UI](https://img.shields.io/badge/HUD-Monochrome%20Cockpit%20%2B%20MediaPipe-fafafa?style=flat-square&logoColor=000000)
+![Tests](https://img.shields.io/badge/Unit%20Tests-16%20passing-3f3f46?style=flat-square)
+![API Cost](https://img.shields.io/badge/AI%20Stack-Free%20Tier%20Ready-52525b?style=flat-square)
 
-[Give to Your AI Agent](#-give-this-repo-to-your-ai-agent) · [1-Click Setup](#-1-click-setup-no-coding) · [Build the App](#-build-the-desktop-app) · [Features](#-features) · [Raspberry Pi](#-raspberry-pi-4-visor-optional)
+[Live Website](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev) · [Phone Web App](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/) · [Download Windows v3.1](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/downloads/BUDDY-Windows-v3.1.zip) · [Quickstart](#-quickstart) · [Give to Your AI Agent](#-give-this-repo-to-your-ai-agent) · [Features](#-features)
 
 <br/>
 
-<img src="showcase/assets/console_v5.png" alt="BUDDY by HackLab frosted-glass console with hand gesture deck" width="880"/>
+<img src="showcase/assets/buddy_hud_v3.png" alt="BUDDY by HackLab v3.1 monochrome cockpit HUD with 2H + BODY tracking" width="900"/>
 
 </div>
+
+<!-- TODO: record a short demo GIF showing Caps Lock voice, 2-hand Air Strings, and Phone Remote control -->
 
 ---
 
 ## ✨ Why BUDDY?
 
-Most voice assistants either lock you into paid subscriptions, refuse to click real websites, or steal focus from the app you're using. **BUDDY by HackLab** connects a fast **Python (`aiohttp`) Windows PC Hub** to an optional **Raspberry Pi 4 smart visor** with a multi-provider free-tier brain (Groq → NVIDIA NIM → Gemini → offline local fallback) that actually controls your desktop safely.
+Most desktop assistants either stay locked behind paid subscriptions, refuse to click real apps, or steal focus from whatever you're typing in. **BUDDY by HackLab** pairs a lightweight **Python (`aiohttp`) Windows Hub** with a **Cloudflare global Web/Phone relay** and an optional **Raspberry Pi 4 visor** — powered by a free-tier multi-provider brain (`Groq → NVIDIA NIM → Gemini → offline fallback`) and native Windows UI Automation.
+
+---
+
+## 🚀 Quickstart
+
+### Option A — Instant Download (Fastest, No Git Needed)
+1. Download **[BUDDY-Windows-v3.1.zip](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/downloads/BUDDY-Windows-v3.1.zip)** (~2.6 MB) and unzip it anywhere (e.g., `D:\BUDDY`).
+2. Double-click **`INSTALL_BUDDY.bat`**.
+   - Auto-installs Python 3.11 via `winget` if missing
+   - Creates a local `.venv` and installs lightweight dependencies (~35 MB)
+   - Saves your name & optional free API keys privately in `.env`
+   - Builds the standalone **`BUDDY`** Desktop & Start Menu shortcut and launches the HUD
+3. Hold **`Caps Lock` (`0.3s`)** from *any* app to talk. Run **`RESET_KEYS.bat`** anytime to update keys.
+
+### Option B — Clone from GitHub
+```powershell
+git clone https://github.com/tanmaytuliofficial/skyhack.git
+cd skyhack
+.\INSTALL_BUDDY.bat
+```
+
+### Free API Keys (Optional — All Have Free Tiers)
+| Provider | Used For | Get Key |
+|---|---|---|
+| **Groq** | Fast voice STT (`whisper-large-v3-turbo`) + intent routing (`qwen/qwen3.8-27b`) | [console.groq.com/keys](https://console.groq.com/keys) |
+| **Gemini** | Live screen vision + Universal Web Agent + natural neural TTS (`Charon`) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| **NVIDIA NIM** | Free backup chat + vision model fallback | [build.nvidia.com](https://build.nvidia.com) |
 
 ---
 
 ## 🤖 Give This Repo to Your AI Agent
 
-Using **Antigravity, Claude Code, Cursor, Codex, or Windsurf**? Just paste this prompt to your agent — it handles everything using [`AGENTS.md`](AGENTS.md):
+Using **Antigravity, Claude Code, Cursor, Codex, or Windsurf**? Paste this prompt and your agent will follow [`AGENTS.md`](AGENTS.md):
 
 ```text
 Clone https://github.com/tanmaytuliofficial/skyhack.git on my Windows PC,
-read AGENTS.md, set up the virtual environment and dependencies, ask me for
+read AGENTS.md, create .venv and install requirements.txt, ask me for
 my name and optional free Groq / Gemini / NVIDIA NIM API keys into .env,
-run the unit tests, build the standalone Desktop & Start Menu app
-("BUDDY by HackLab") with BUILD_APP.bat, launch it, and verify /health.
+run the 16 unit tests, build the standalone "BUDDY" Desktop & Start Menu
+shortcut with BUILD_APP.bat, launch it, and verify http://127.0.0.1:9000/health.
 ```
 
-> **Privacy note:** Your `.env` stays strictly local on your machine. Never commit or paste API keys into public chats or repositories.
-
----
-
-## 🚀 1-Click Setup (No Coding)
-
-1. Download or clone this repo anywhere on Windows 10/11 (e.g., `D:\BUDDY` or `Desktop\skyhack`):
-   ```powershell
-   git clone https://github.com/tanmaytuliofficial/skyhack.git
-   cd skyhack
-   ```
-2. Double-click **`INSTALL_BUDDY.bat`**.
-   - Auto-installs Python 3.11 via `winget` if missing
-   - Creates an isolated `.venv` and installs lightweight packages (~35 MB)
-   - Walks you through your name + optional free API keys (saved locally in `.env`)
-   - Builds the **BUDDY by HackLab** Desktop & Start Menu app shortcut
-   - Launches the standalone frosted-glass app window
-3. Want to change your name or API keys later? Double-click **`RESET_KEYS.bat`**.
-
-### Free API Keys (Optional — All Have Free Tiers)
-| Provider | Used For | Get Key |
-|---|---|---|
-| **Groq** | Ultra-fast voice STT (`whisper-large-v3-turbo`) + intent routing (`qwen/qwen3.8-27b`) | [console.groq.com/keys](https://console.groq.com/keys) |
-| **Gemini** | Live screen reader + Universal Vision Web Agent (strict JSON mode) + audio fallback | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
-| **NVIDIA NIM** | Free backup chat (`qwen/qwen4-35b-a3b`) + vision VL fallback | [build.nvidia.com](https://build.nvidia.com) |
-
----
-
-## 🖥️ Build the Desktop App
-
-`INSTALL_BUDDY.bat` runs this automatically, or run it manually anytime:
-
-```cmd
-BUILD_APP.bat
-```
-
-This creates a standalone **BUDDY by HackLab** app shortcut (with the mascot `.ico` icon, zero console window, Chrome/Edge `--app=` window at `1366×768`) in **both**:
-- **Desktop:** `BUDDY by HackLab.lnk`
-- **Start Menu:** searchable by typing `BUDDY`
-
-Under the hood, `LAUNCH_BUDDY.ps1` boots `pc.main` silently via `pythonw.exe`, waits for `http://127.0.0.1:9000/health`, and opens the cache-busted HUD window.
+> **Privacy:** `.env` stays strictly on your machine. Never commit or paste API keys, device codes, or PINs into public repos or chats.
 
 ---
 
 ## 🎯 Features
 
-- **Dynamic Island Voice Overlay + Hold `Caps Lock` (`0.3s`)** — Pure-black top-center floating pill (4× supersampled PIL anti-aliasing, animated mascot, 7 real voice-reactive bars, drag-to-move, tiny `×` close button). Hold `Caps Lock` for `0.3s` from *any* app for continuous always-on listening; normal quick Caps taps still work.
-- **Universal Vision Web Agent** — Understands arbitrary websites from live screenshots with strict JSON mode + tolerant parser + multi-model fallback. Say `"on this page ..."` or `"search here for ..."`. Pauses before sensitive actions (`Pay`, `Checkout`, `Delete`, `Send`) unless explicitly requested.
-- **Active-Window Smart Actions** — `"enter"`, `"send"` / `"bhej de"`, `"paste and send"`, and `"type ..."` act on your **active foreground app** (Antigravity, VS Code, Terminal, Discord, ChatGPT, WhatsApp, Gmail uses `Ctrl+Enter`). Background WhatsApp tabs never hijack your typing.
-- **Instant Shortcuts & Workflows** — `"new repo"` → `github.com/new`, `"new doc"` / `"new sheet"` / `"new slide"`, stateful WhatsApp Web chat/draft/send with tab reuse, `"paste screenshot"` (real Win32 `CF_DIB` image paste!), `"polish clipboard"`, `"draft reply"`, `"explain this error"`, `"my briefing"`, 0 ms safe math/unit converter, and async timers.
-- **Hand-Gesture Deck (MediaPipe in browser)** — Point with index finger (cursor), hover `0.65s` to click (no pinching needed), pinch + vertical drag on volume/brightness dials, open palm (`0.7s`) listen, fist (`0.7s`) stop, peace sign switch PC/Pi panel, thumbs up play/pause.
-- **Self-Learning Voice & Auto-Undo** — Say `"no"` / `"nahi"` / `"wrong"` to reverse the last action and teach Buddy the right contact name (persisted locally in SQLite).
-- **Workspace Modes** — `Developer Mode`, `Recording Mode`, `Focus Mode`, `Desk Clock`, and `Normal Mode`.
-- **Interactive Showcase Site** — Visit `http://127.0.0.1:9000/showcase/` once running.
+- **Monochrome Cockpit HUD & 2-Hand + Body Tracking** — Full-screen Black / Grey / White console with living ambient canvas, live `CPU`/`RAM` oscilloscope, rotary dials, and MediaPipe **`2 Hands + 33-pt Upper-Body Pose`** tracking (15 FPS cap, GPU→CPU fallback, camera on/off toggle, and **`2H + BODY`** ↔ **`2H ONLY`** header toggle).
+- **Air Strings (Tile `14`)** — Pure Web Audio **Karplus-Strong** plucked-string instrument (zero audio files). Pinch & drag to draw up to 8 strings, use **both hands simultaneously** to draw and strum, fast-strum segment-crossing detection with `160 ms` cooldown, 2.5-octave **Sargam / pentatonic scale** (`Sa, Re, Ga, Pa, Dha`, C3–E5), finger-speed volume, glowing damped vibration, and loop record/playback.
+- **AirKeys Paper Keyboard (Tile `13`)** — Turn a printed A3 ArUco keyboard **or a hand-drawn markerless sheet** (`C` calibrate 4 corners, `G` key grid overlay) into a real keyboard with `pynput` (`OFF` by default, `F8`/`T` toggle, `F9`/`Esc` instant kill), plus optional **ESP32 piezo tap** firmware and **Raspberry Pi USB HID** keyboard mode (`/dev/hidg0` with HMAC-checked `SKYDIVE_AUTH_TOKEN`).
+- **Auto-Expanding Dynamic Island + Neural Voice** — Top-center floating black pill (`4×` supersampled, draggable, `×` close) that smoothly expands into a curved card to show full answers without truncation. 3-tier TTS waterfall (**Gemini `Charon` neural WAV** → **Google Translate `en-IN` MP3** → **offline Windows SAPI**) backed by a **3-layer acoustic echo guard** so BUDDY never triggers on its own voice.
+- **Global Phone Remote (Cloud Relay)** — Control your PC from anywhere via **[`/phone/`](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/)** over a Cloudflare Durable Object relay (`RelayRoom`). Pair using your loopback-only **unique `BDY-XXXX-XXXX` device code + 6-digit PIN** (`CONNECT PHONE` in HUD) for commands, live telemetry, remote screen view, and phone-side vs PC-side screenshots.
+- **Native UIA Desktop Intelligence (`pc/automation/`)** — Persistent PowerShell `System.Windows.Automation` worker with state-bound `state_id` snapshots and `reconcile_ref` stale-click protection, `<untrusted_screen_data>` prompt-injection isolation, `32×18` luma/title diff verification, 2-strike loop-breaker, and JSONL traces (`logs/agent_traces.jsonl`).
+- **Smart Foreground Actions & Modes** — Hold `Caps Lock` (`0.3s`) anywhere for continuous listening. Supports YouTube autoplay, `"new repo"` / `"new doc"` / `"new sheet"`, WhatsApp Web chat/draft/send without hijacking focus, `CF_DIB` screenshot paste, `"polish clipboard"`, `"explain this error"`, `0 ms` safe math, async timers, self-learning `"no"` auto-undo, and `Developer` / `Focus` / `Record` modes.
+
+### Visual Tour
 
 <table>
   <tr>
-    <td align="center"><img src="showcase/assets/visor_hud.png" alt="Raspberry Pi 3.2-inch visor HUD" width="320"/><br/><sub>3.2" Raspberry Pi smart visor HUD</sub></td>
-    <td align="center"><img src="showcase/assets/desk_bot.jpg" alt="Physical Raspberry Pi desk companion" width="320"/><br/><sub>Physical desk-bot hardware build</sub></td>
+    <td align="center" width="50%">
+      <img src="showcase/assets/buddy_web.png" alt="BUDDY public web OS landing page" width="430"/><br/>
+      <sub>Public Web OS & one-click download</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="showcase/assets/air_strings.png" alt="Air Strings Karplus-Strong gesture instrument" width="430"/><br/>
+      <sub>Air Strings — 2-hand Karplus-Strong synth (tile 14)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="showcase/assets/airkeys_demo.png" alt="AirKeys synthetic ArUco homography debug view" width="430"/><br/>
+      <sub>AirKeys — synthetic ArUco homography debug view (tile 13)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="showcase/assets/dynamic_island.png" alt="Expanded curved Dynamic Island speaking card" width="430"/><br/>
+      <sub>Auto-expanding Dynamic Island (full-answer card)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="showcase/assets/buddy_phone.png" alt="BUDDY clean mobile web app" width="210"/><br/>
+      <sub>Clean Phone Web App (<code>/phone/</code>)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="showcase/assets/visor_hud.png" alt="Raspberry Pi 3.2-inch visor HUD" width="260"/>
+      <img src="showcase/assets/desk_bot.jpg" alt="Physical Raspberry Pi desk bot" width="160"/><br/>
+      <sub>Optional 3.2" Raspberry Pi 4 visor & desk build</sub>
+    </td>
   </tr>
 </table>
 
 ---
 
-## 📖 Voice Command Cheat Sheet
+## 📖 Voice & Gesture Reference
 
-| Say | What Happens |
+| Input | What Happens |
 |---|---|
-| `Hold Caps Lock 0.3s` | Toggle continuous always-on Dynamic Island listening |
-| `open youtube` / `play <song>` | Reuses/opens tab, searches & plays in YouTube |
-| `new repo` / `new doc` / `new sheet` | Opens `github.com/new`, `docs.new`, `sheets.new` instantly |
-| `on this page <goal>` | Universal Vision Web Agent executes up to 5 safe steps |
-| `open chat <name>` → `type <msg>` → `bhej de` | WhatsApp Web flow (never auto-sends without `"bhej de"` / `"send"`) |
-| `send` / `bhej de` / `enter` | Sends/submits inside your **current active app** (`Ctrl+Enter` in Gmail) |
-| `screenshot` / `paste screenshot` | Saves + copies image as `CF_DIB`, or pastes recent screenshot (`<120s`) |
-| `yahaan paste kar` / `paste and send` | Pastes clipboard (and sends only when you explicitly say `"and send"`) |
-| `read my screen` / `explain this error` | Live screen analysis via Vision |
-| `polish clipboard` / `draft reply` | Rewrites clipboard or drafts a reply safely into clipboard |
-| `set timer for 5 minutes` / `15% of 2400` | Async timer with chime / 0 ms safe AST math |
-| `developer mode` / `focus mode` / `recording mode` | Switches open windows & visor state |
-| `no` / `nahi` / `wrong` | Auto-undoes last action and learns corrections |
-| `stop` / `ruk` | Emergency stop — halts autonomous actions immediately |
+| `Hold Caps Lock 0.3s` | Toggle continuous hands-free Dynamic Island listening from any app |
+| `open youtube` / `play <song>` | Reuses/opens YouTube tab and starts playback |
+| `inspect ui` / `on this page <goal>` | Reads live UIA controls or runs the Vision Web Agent (max 5 safe steps) |
+| `open chat <name>` → `type <msg>` → `bhej de` | Stateful WhatsApp Web flow (never auto-sends without `"send"` / `"bhej de"`) |
+| `new repo` / `new doc` / `new sheet` | Opens `github.com/new`, `docs.new`, `sheets.new` |
+| `screenshot` / `paste screenshot` | Saves + copies `CF_DIB` image, or pastes recent screenshot (`<120s`) |
+| `last trace` / `why did that fail` | Summarizes the latest desktop automation JSONL trace |
+| `developer mode` / `focus mode` / `recording mode` | Switches desktop layout & apps |
+| `no` / `nahi` / `wrong` | Auto-undoes last action and learns voice corrections |
+| `stop` / `ruk` | Emergency stop — halts active autonomous actions |
+
+**HUD Hand Gestures (`CAMERA ON`):** Point = cursor · Hover `0.65s` = click · Pinch + vertical drag = dial (volume/brightness) · Open palm `0.7s` = listen · Fist `0.7s` = stop · Thumbs up = play/pause · Peace = switch PC/Pi panel.
+
+> **AirKeys hardware status:** Synthetic homography, markerless 4-corner mapping, `pynput` safety logic, ESP32 serial ring buffer, and Pi HID encoding are unit-tested. Live webcam tracking runs in isolated `.venv_airkeys`; physical **ESP32 piezo** and **Pi `/dev/hidg0` USB HID** hardware have not yet been bench-tested.
 
 ---
 
 ## ⚙️ Configuration (`.env`)
 
-Copy `.env.example` to `.env` (or let `INSTALL_BUDDY.bat` generate it).
+Copy `.env.example` to `.env` (or let `INSTALL_BUDDY.bat` generate it). Blank tokens/codes auto-generate on first launch.
 
 | Variable | Default | Description |
 |---|---|---|
-| `BUDDY_USER_NAME` | `friend` | Name Buddy greets you by |
-| `SKYDIVE_AUTH_TOKEN` | *(auto)* | Random secret token generated on first run for `/ws/pi` |
-| `SKYDIVE_HOST` / `SKYDIVE_PORT` | `0.0.0.0` / `9000` | PC Hub bind host & port |
-| `SKYDIVE_PC_IP` | `127.0.0.1` | LAN IP used by the optional Raspberry Pi node |
-| `SKYDIVE_ROOT` | `.` | Root folder for logs, SQLite memory, screenshots, and caches |
+| `BUDDY_USER_NAME` | `friend` | Name BUDDY greets you by |
+| `SKYDIVE_AUTH_TOKEN` | *(auto)* | Secret token authenticating `/ws/pi` and Pi HID TCP traffic |
+| `BUDDY_DEVICE_CODE` | *(auto)* | Unique `BDY-XXXX-XXXX` code for pairing your phone remotely |
+| `BUDDY_MOBILE_PIN` | *(auto)* | 6-digit phone remote PIN (shown only on local `CONNECT PHONE` modal) |
+| `BUDDY_MOBILE_TOKEN` / `BUDDY_PC_SECRET` | *(auto)* | Local mobile auth & cloud relay secrets |
+| `BUDDY_RELAY_URL` | `wss://buddy-by-hacklab.tanmaytulivlogs.workers.dev` | Cloud relay endpoint for global phone control |
+| `SKYDIVE_HOST` / `SKYDIVE_PORT` | `0.0.0.0` / `9000` | PC Hub bind address & port |
+| `SKYDIVE_PC_IP` | `127.0.0.1` | LAN IP for optional Raspberry Pi visor |
+| `SKYDIVE_ROOT` | `.` | Root directory for logs, SQLite DB, screenshots, caches & models |
 | `SKYDIVE_APPROVED_DIRS` | *(repo)* | Semicolon-separated allowlist for `FileAgent` |
-| `SKYDIVE_CLOUD_PROVIDER` | `none` | `groq` or `none` |
-| `SKYDIVE_CLOUD_API_KEY` | *(blank)* | Groq API key (optional) |
-| `SKYDIVE_GEMINI_API_KEY` | *(blank)* | Gemini API key (optional, enables Vision Web Agent) |
-| `SKYDIVE_NVIDIA_API_KEY` | *(blank)* | NVIDIA NIM API key (optional backup) |
+| `SKYDIVE_CLOUD_PROVIDER` / `SKYDIVE_CLOUD_API_KEY` | `none` / *(blank)* | Optional Groq voice STT + chat key |
+| `SKYDIVE_CLOUD_MODEL` | `qwen/qwen3.8-27b` | Groq chat/routing model |
+| `SKYDIVE_GEMINI_API_KEY` / `SKYDIVE_GEMINI_VISION_MODEL` | *(blank)* / `gemini-flash-lite-latest` | Optional Gemini vision + neural TTS key |
+| `SKYDIVE_NVIDIA_API_KEY` / `SKYDIVE_NVIDIA_CHAT_MODEL` / `SKYDIVE_NVIDIA_VISION_MODEL` | *(blank)* | Optional NVIDIA NIM backup models |
 
 ---
 
-## 🍓 Raspberry Pi 4 Visor (Optional)
+## 🍓 Raspberry Pi 4 Visor & USB HID (Optional)
 
-1. Copy `pi/` and `shared/` to your Pi (e.g., `~/buddy/`).
-2. Run setup:
-   ```bash
-   cd ~/buddy/pi && chmod +x setup_pi.sh start_pi.sh && ./setup_pi.sh
-   ```
-3. Copy `SKYDIVE_AUTH_TOKEN` and `SKYDIVE_PC_IP` from your PC's `.env` into `~/buddy/.env`.
-4. Start the 320×240 kiosk visor + USB mic node:
-   ```bash
-   ~/buddy/pi/start_pi.sh
-   ```
+```bash
+# Copy pi/ and shared/ to ~/buddy/ on your Pi, copy SKYDIVE_AUTH_TOKEN & SKYDIVE_PC_IP into ~/buddy/.env
+cd ~/buddy/pi && chmod +x setup_pi.sh start_pi.sh && ./setup_pi.sh
+~/buddy/pi/start_pi.sh
+```
+
+For optional USB HID keyboard mode with AirKeys, see [`pi/hid/setup_usb_hid.sh`](pi/hid/setup_usb_hid.sh) and [`pi/hid/hid_key_server.py`](pi/hid/hid_key_server.py).
 
 ---
 
 ## 🔒 Safety & Privacy
 
-- All registered tools pass through `pc/automation/safety.py` (`SafetyGuard`) with path-traversal protection and emergency `STOP`.
-- High-risk actions (`delete_file`, `shutdown_pc`, `restart_pc`, `payment`) require explicit confirmation.
-- The Vision Web Agent checks Chrome foreground state and blocks `Pay`/`Checkout`/`Delete`/`Send` buttons without explicit user intent.
-- `httpx` and `httpcore` loggers are silenced at `WARNING` so API keys never leak into log files.
-- `.gitignore` excludes `.env`, `*.db`, `logs/`, `cache/`, `data/`, `models/`, and `dist/`.
+- All registered tools run through `SafetyGuard` (`pc/automation/safety.py`) with path-traversal blocks and emergency `STOP`.
+- Destructive actions (`delete_file`, `shutdown_pc`, `restart_pc`, `payment`) require explicit confirmation.
+- `reconcile_ref` blocks stale UIA clicks if the target window changes; screen contents sent to vision models are wrapped inside `<untrusted_screen_data>`.
+- `/api/phone_pair` rejects proxied/non-loopback headers so pairing codes stay strictly local.
+- `httpx`/`httpcore` loggers stay at `WARNING` so API keys never leak into logs.
 
 ---
 
@@ -182,24 +201,37 @@ $env:SKYDIVE_ROOT = (Get-Location).Path
 
 ```text
 skyhack/
-├── pc/               # Windows PC Hub (aiohttp backend, AI router, Vision agent, Dynamic Island, static HUD)
-├── pi/               # Optional Raspberry Pi 4 visor HUD (320×240), buttons & mic node
-├── shared/           # Pydantic WebSocket protocol & intent schemas
-├── showcase/         # Interactive showcase web page (/showcase/)
-├── tests/            # Unit tests (auth, protocol, safety, telemetry)
+├── pc/
+│   ├── agents/       # Specialized intent agents (browser, file, memory, etc.)
+│   ├── ai/           # Multi-provider LLM router (Groq → NVIDIA NIM → Gemini → local)
+│   ├── airkeys/      # AirKeys A3 ArUco PDF, markerless mapper, pynput, ESP32 & Pi HID client
+│   ├── automation/   # NOCA-pattern UIA worker, action verifier, vision grounding, safety
+│   ├── memory/       # SQLite conversation store & preferences
+│   ├── mobile/       # Local mobile companion assets
+│   └── static/       # Monochrome HUD, 2H + Body Pose tracking, Air Strings synth
+├── pi/               # Optional Raspberry Pi 4 320×240 visor, voice node & USB HID server
+├── shared/           # Pydantic WebSocket protocol & message schemas
+├── showcase/         # Interactive showcase site & README visual assets
+├── tests/            # 16 unit tests (airkeys, auth, protocol, safety, telemetry)
 ├── INSTALL_BUDDY.bat # 1-click Windows setup
-├── BUILD_APP.bat     # Creates Desktop & Start Menu standalone app shortcuts
-├── LAUNCH_BUDDY.ps1  # Zero-console app launcher
+├── BUILD_APP.bat     # Creates standalone Desktop & Start Menu "BUDDY" shortcut
+├── LAUNCH_BUDDY.ps1  # Zero-console Windows app launcher
 ├── RESET_KEYS.bat    # Reset name & API keys
-├── AGENTS.md         # Automated instructions for AI coding agents
+├── START_HERE.txt    # Quick-start guide bundled in release zip
+├── AGENTS.md         # Automated setup guide for AI coding agents
 ├── requirements.txt  # Lightweight Python deps (~35 MB)
 └── .env.example      # Safe config template (zero secrets)
 ```
 
 ---
 
+## 📄 License
+
+<!-- TODO: add a LICENSE file (e.g. MIT) if you want open-source reuse terms displayed on GitHub -->
+No `LICENSE` file is currently committed in this repository.
+
 <div align="center">
 
-Built by **HackLab** · If BUDDY saved you time or inspired your desk setup, drop a ⭐ so others can find it!
+Built by **HackLab** · If BUDDY inspired your desk setup, drop a ⭐ so others can find it!
 
 </div>

@@ -43,7 +43,7 @@ If a user handed you this repository and asked you to **"set up Buddy on my PC a
    ```powershell
    cmd /c BUILD_APP.bat --no-pause
    ```
-   This creates `BUDDY by HackLab.lnk` on the Desktop and in the Start Menu with `pc\staticuddy_logo.ico`, launching `LAUNCH_BUDDY.ps1` (hidden backend + Chrome/Edge `--app=` window).
+   This creates `BUDDY.lnk` on the Desktop and in the Start Menu with `pc\static\buddy_logo.ico`, launching `LAUNCH_BUDDY.ps1` (hidden backend + Chrome/Edge `--app=` window).
 
 6. **Launch & verify**
    ```powershell
@@ -51,8 +51,9 @@ If a user handed you this repository and asked you to **"set up Buddy on my PC a
    Invoke-RestMethod http://127.0.0.1:9000/health
    ```
    Expect JSON with `"status": "ok"`. Tell the user they can now:
-   - Double-click **BUDDY by HackLab** on their Desktop anytime
-   - **Hold `Caps Lock` for `0.3s`** from any app to start continuous hands-free voice (pure-black Dynamic Island overlay at top center)
+   - Double-click **BUDDY** on their Desktop anytime
+   - **Hold `Caps Lock` for `0.3s`** from any app to start continuous hands-free voice (pure-black auto-expanding Dynamic Island overlay at top center)
+   - Click **CONNECT PHONE** in the HUD to pair /phone/ (https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/) using their local BDY-XXXX-XXXX code + 6-digit PIN
    - Open `http://127.0.0.1:9000/showcase/` for the interactive showcase
 
 ## Optional: Raspberry Pi 4 Visor Node
