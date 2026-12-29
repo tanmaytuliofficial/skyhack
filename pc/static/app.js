@@ -1,5 +1,5 @@
 import { GestureStateMachine, DWELL_CLICK_MS, COOLDOWN_MS } from "/static/gesture_math.js?v=4";
-import { AirStringsEngine, MAX_STRINGS } from "/static/air_strings.js?v=1";
+import { AirStringsEngine, MAX_STRINGS } from "/static/air_strings.js?v=2";
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -43,6 +43,7 @@ let stringsAnimRaf = null;
 const camStandby = document.getElementById("camStandby");
 const btnCamToggle = document.getElementById("btnCamToggle");
 const camToggleLabel = document.getElementById("camToggleLabel");
+const btnFullTrack = document.getElementById("btnFullTrack");
 const perfBadge = document.getElementById("perfBadge");
 const gestureChip = document.getElementById("gestureChip");
 const targetChip = document.getElementById("targetChip");
@@ -537,11 +538,25 @@ function submitCmd() {
 document.getElementById("sendCmdBtn").onclick = submitCmd;
 cmdInput.addEventListener("keydown", (e) => { if (e.key === "Enter") submitCmd(); });
 
-// ---- MediaPipe Hand Landmarker (640x480, max 15 FPS, 1 hand, GPU delegate w/ CPU fallback) ----
+// ---- MediaPipe Full Biometric Suite: 2 Hands + Face Mesh (478 pts) + Upper-Body Pose (33 pts) ----
+const POSE_CONNECTIONS = [
+  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], // Shoulders + both arms
+  [11, 23], [12, 24], [23, 24], // Torso box
+];
 const fsm = new GestureStateMachine();
 let camStream = null;
 let camOn = false;
+let fullTrackEnabled = true;
+let visionMod = null;
+let visionFileset = null;
 let handLandmarker = null;
+let faceLandmarker = null;
+let poseLandmarker = null;
+let loadingExtras = false;
+let cachedFace = null;
+let cachedFaceTag = "";
+let cachedPose = null;
+let trackTick = 0;
 let activeDelegate = "GPU";
 let rafId = null;
 let lastFrameMs = 0;
@@ -560,65 +575,233 @@ function resetDwell() {
   dwellFiredForEl = null;
 }
 
+if (btnFullTrack) {
+  btnFullTrack.addEventListener("click", () => {
+    fullTrackEnabled = !fullTrackEnabled;
+    btnFullTrack.classList.toggle("active", fullTrackEnabled);
+    btnFullTrack.setAttribute("aria-pressed", fullTrackEnabled ? "true" : "false");
+    btnFullTrack.textContent = fullTrackEnabled ? "FULL TRACK" : "2H ONLY";
+    if (!fullTrackEnabled) {
+      cachedFace = null;
+      cachedPose = null;
+      cachedFaceTag = "";
+    } else if (camOn) {
+      ensureExtraTrackers();
+    }
+    addLog("info", fullTrackEnabled ? "Biometric tracking: 2 Hands + Face + Body Pose." : "Switched to 2 Hands only (max FPS).");
+  });
+}
+
+async function ensureExtraTrackers() {
+  if (loadingExtras || !visionMod || !visionFileset) return;
+  if (faceLandmarker && poseLandmarker) return;
+  loadingExtras = true;
+  try {
+    if (!faceLandmarker && visionMod.FaceLandmarker) {
+      try {
+        faceLandmarker = await visionMod.FaceLandmarker.createFromOptions(visionFileset, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          numFaces: 1,
+          outputFaceBlendshapes: true,
+        });
+      } catch {
+        faceLandmarker = await visionMod.FaceLandmarker.createFromOptions(visionFileset, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+            delegate: "CPU",
+          },
+          runningMode: "VIDEO",
+          numFaces: 1,
+          outputFaceBlendshapes: true,
+        });
+      }
+      addLog("info", "Face Mesh tracker ready (478 landmarks + expressions).");
+    }
+    if (!poseLandmarker && visionMod.PoseLandmarker) {
+      try {
+        poseLandmarker = await visionMod.PoseLandmarker.createFromOptions(visionFileset, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+        });
+      } catch {
+        poseLandmarker = await visionMod.PoseLandmarker.createFromOptions(visionFileset, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            delegate: "CPU",
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+        });
+      }
+      addLog("info", "Full-body Pose tracker ready (33 landmarks).");
+    }
+  } catch (err) {
+    addLog("warn", "Optional Face/Pose model skipped: " + (err?.message || err));
+  } finally {
+    loadingExtras = false;
+  }
+}
+
 async function ensureHandLandmarker() {
-  if (handLandmarker) return handLandmarker;
-  perfBadge.textContent = "LOADING MEDIAPIPE...";
-  const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-  const fileset = await vision.FilesetResolver.forVisionTasks(
+  if (handLandmarker) {
+    if (fullTrackEnabled) ensureExtraTrackers();
+    return handLandmarker;
+  }
+  perfBadge.textContent = "LOADING TRACKERS...";
+  visionMod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  visionFileset = await visionMod.FilesetResolver.forVisionTasks(
     "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
   );
   try {
-    handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+    handLandmarker = await visionMod.HandLandmarker.createFromOptions(visionFileset, {
       baseOptions: {
         modelAssetPath:
           "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
         delegate: "GPU",
       },
       runningMode: "VIDEO",
-      numHands: 1,
-      minHandDetectionConfidence: 0.55,
-      minHandPresenceConfidence: 0.55,
+      numHands: 2,
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.5,
       minTrackingConfidence: 0.5,
     });
     activeDelegate = "GPU";
   } catch {
-    handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+    handLandmarker = await visionMod.HandLandmarker.createFromOptions(visionFileset, {
       baseOptions: {
         modelAssetPath:
           "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
         delegate: "CPU",
       },
       runningMode: "VIDEO",
-      numHands: 1,
+      numHands: 2,
     });
     activeDelegate = "CPU";
   }
-  addLog("info", `Hand tracker ready (${activeDelegate} delegate, 1 hand, 15 FPS cap).`);
+  addLog("info", `Hand tracker ready (${activeDelegate}, 2 hands). Loading Face + Body Pose...`);
+  if (fullTrackEnabled) ensureExtraTrackers();
   return handLandmarker;
 }
 
-function drawSkeleton(lm, isActive) {
-  const w = skelCanvas.width;
-  const h = skelCanvas.height;
-  skelCtx.clearRect(0, 0, w, h);
-  if (!lm) return;
-  const stroke = isActive ? "#ffffff" : "#d4d4d8";
+function drawBiometricConnections(lm, conns, w, h, stroke, lineWidth) {
+  if (!conns || !lm) return;
   skelCtx.strokeStyle = stroke;
-  skelCtx.lineWidth = isActive ? 3 : 2.2;
+  skelCtx.lineWidth = lineWidth;
   skelCtx.beginPath();
-  for (const [a, b] of HAND_CONNECTIONS) {
-    // Mirror X to match mirrored webcam video
+  for (const c of conns) {
+    const a = c.start !== undefined ? c.start : c[0];
+    const b = c.end !== undefined ? c.end : c[1];
+    if (!lm[a] || !lm[b]) continue;
     skelCtx.moveTo((1 - lm[a].x) * w, lm[a].y * h);
     skelCtx.lineTo((1 - lm[b].x) * w, lm[b].y * h);
   }
   skelCtx.stroke();
-  skelCtx.fillStyle = isActive ? "#ffffff" : "#a1a1aa";
-  for (let i = 0; i < lm.length; i++) {
-    const r = i === 4 || i === 8 ? 5 : 3;
+}
+
+function drawBiometricOverlay(allHands, isActive) {
+  const w = skelCanvas.width;
+  const h = skelCanvas.height;
+  skelCtx.clearRect(0, 0, w, h);
+
+  // 1) Body Pose Skeleton (subtle tactical titanium wireframe connecting shoulders/arms/torso)
+  if (cachedPose && cachedPose.length >= 25) {
+    skelCtx.strokeStyle = "rgba(228,228,231,0.42)";
+    skelCtx.lineWidth = 2.0;
     skelCtx.beginPath();
-    skelCtx.arc((1 - lm[i].x) * w, lm[i].y * h, r, 0, Math.PI * 2);
-    skelCtx.fill();
+    for (const [a, b] of POSE_CONNECTIONS) {
+      const pa = cachedPose[a];
+      const pb = cachedPose[b];
+      if (!pa || !pb || (pa.visibility !== undefined && pa.visibility < 0.35)) continue;
+      skelCtx.moveTo((1 - pa.x) * w, pa.y * h);
+      skelCtx.lineTo((1 - pb.x) * w, pb.y * h);
+    }
+    skelCtx.stroke();
+    skelCtx.fillStyle = "rgba(255,255,255,0.58)";
+    for (const i of [11, 12, 13, 14, 15, 16, 23, 24]) {
+      const p = cachedPose[i];
+      if (!p || (p.visibility !== undefined && p.visibility < 0.35)) continue;
+      skelCtx.beginPath();
+      skelCtx.arc((1 - p.x) * w, p.y * h, 4, 0, Math.PI * 2);
+      skelCtx.fill();
+    }
   }
+
+  // 2) Face Mesh Biometric Scan (oval, brows, eyes, irises, lips + corner lock bracket)
+  if (cachedFace && cachedFace.length >= 468 && visionMod && visionMod.FaceLandmarker) {
+    const FL = visionMod.FaceLandmarker;
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_FACE_OVAL, w, h, "rgba(255,255,255,0.45)", 1.2);
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_LEFT_EYEBROW, w, h, "rgba(255,255,255,0.68)", 1.2);
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_RIGHT_EYEBROW, w, h, "rgba(255,255,255,0.68)", 1.2);
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_LEFT_EYE, w, h, "rgba(255,255,255,0.85)", 1.2);
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_RIGHT_EYE, w, h, "rgba(255,255,255,0.85)", 1.2);
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_LIPS, w, h, "rgba(244,244,245,0.72)", 1.1);
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_LEFT_IRIS, w, h, "#ffffff", 1.1);
+    drawBiometricConnections(cachedFace, FL.FACE_LANDMARKS_RIGHT_IRIS, w, h, "#ffffff", 1.1);
+
+    // Subtle Stark corner lock box around the face
+    let minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for (let i = 0; i < 468; i += 4) {
+      const mx = 1 - cachedFace[i].x;
+      const my = cachedFace[i].y;
+      if (mx < minX) minX = mx;
+      if (mx > maxX) maxX = mx;
+      if (my < minY) minY = my;
+      if (my > maxY) maxY = my;
+    }
+    const bx1 = minX * w - 10, by1 = minY * h - 10;
+    const bx2 = maxX * w + 10, by2 = maxY * h + 10;
+    const bl = 14;
+    skelCtx.strokeStyle = "rgba(255,255,255,0.55)";
+    skelCtx.lineWidth = 1.4;
+    skelCtx.beginPath();
+    skelCtx.moveTo(bx1, by1 + bl); skelCtx.lineTo(bx1, by1); skelCtx.lineTo(bx1 + bl, by1);
+    skelCtx.moveTo(bx2 - bl, by1); skelCtx.lineTo(bx2, by1); skelCtx.lineTo(bx2, by1 + bl);
+    skelCtx.moveTo(bx1, by2 - bl); skelCtx.lineTo(bx1, by2); skelCtx.lineTo(bx1 + bl, by2);
+    skelCtx.moveTo(bx2 - bl, by2); skelCtx.lineTo(bx2, by2); skelCtx.lineTo(bx2, by2 - bl);
+    skelCtx.stroke();
+
+    skelCtx.font = "600 10px 'Chakra Petch', sans-serif";
+    skelCtx.fillStyle = "rgba(255,255,255,0.88)";
+    skelCtx.fillText(cachedFaceTag || "FACE LOCK", bx1 + 2, Math.max(14, by1 - 5));
+  }
+
+  // 3) Both Hands Skeletons (glowing crisp white/silver bones + fingertip reticles)
+  if (!allHands || allHands.length === 0) return;
+  for (let hIdx = 0; hIdx < allHands.length; hIdx++) {
+    const lm = allHands[hIdx];
+    const stroke = isActive ? "#ffffff" : (hIdx === 0 ? "#f4f4f5" : "#d4d4d8");
+    skelCtx.strokeStyle = stroke;
+    skelCtx.lineWidth = isActive ? 2.8 : 2.1;
+    skelCtx.beginPath();
+    for (const [a, b] of HAND_CONNECTIONS) {
+      skelCtx.moveTo((1 - lm[a].x) * w, lm[a].y * h);
+      skelCtx.lineTo((1 - lm[b].x) * w, lm[b].y * h);
+    }
+    skelCtx.stroke();
+    skelCtx.fillStyle = isActive ? "#ffffff" : "#e4e4e7";
+    for (let i = 0; i < lm.length; i++) {
+      const r = i === 4 || i === 8 || i === 12 || i === 16 || i === 20 ? 4.5 : 2.4;
+      skelCtx.beginPath();
+      skelCtx.arc((1 - lm[i].x) * w, lm[i].y * h, r, 0, Math.PI * 2);
+      skelCtx.fill();
+    }
+  }
+}
+
+function drawSkeleton(lm, isActive) {
+  drawBiometricOverlay(lm ? [lm] : [], isActive);
 }
 
 function setGestureBadge(text, amber = false) {
@@ -693,18 +876,19 @@ asClearBtn?.addEventListener("click", () => {
 });
 asExitBtn?.addEventListener("click", () => setAirStringsMode(false));
 
-function handleGestureFrame(lm, nowMs) {
-  // While Air Strings mode is ON, disable ALL other gesture actions (dwell, click, dial, palm, fist, thumbs, swipe)
+function handleGestureFrame(allHands, nowMs) {
+  // While Air Strings mode is ON, BOTH hands draw & strum; ALL other gesture actions are disabled!
   if (airStringsMode) {
     pinchCursor.classList.remove("visible", "pinched");
     clearHover();
     resetDwell();
-    const info = airStrings.updateHand(lm, nowMs);
-    drawSkeleton(lm, info.drawing);
+    const info = airStrings.updateHands(allHands, nowMs);
+    drawBiometricOverlay(allHands, info.drawing);
     setGestureBadge(info.drawing ? "DRAW STRING" : `STRINGS ${info.count}/${MAX_STRINGS}`, info.drawing);
     updateAirStringsUi();
     return;
   }
+  const lm = allHands[0];
   const ev = fsm.update(lm, nowMs);
   const px = ev.cursor.x * window.innerWidth;
   const py = ev.cursor.y * window.innerHeight;
@@ -740,7 +924,7 @@ function handleGestureFrame(lm, nowMs) {
         dwellFiredForEl = dwellTarget;
         lastDwellClickMs = nowMs;
         cursorProgress.style.strokeDasharray = `0 ${CURSOR_RING_LEN}`;
-        drawSkeleton(lm, true);
+        drawBiometricOverlay(allHands, true);
         setGestureBadge("CLICK", true);
         dwellTarget.click();
         return;
@@ -754,7 +938,7 @@ function handleGestureFrame(lm, nowMs) {
   const ringDash = ringProgress > 0 ? ringProgress * CURSOR_RING_LEN : 0;
   cursorProgress.style.strokeDasharray = `${ringDash.toFixed(1)} ${CURSOR_RING_LEN}`;
 
-  drawSkeleton(lm, ev.isPinched || Boolean(grabbedDial) || ringProgress > 0);
+  drawBiometricOverlay(allHands, ev.isPinched || Boolean(grabbedDial) || ringProgress > 0);
 
   // Pinch + vertical drag on Volume / Brightness dial (plus click fallback)
   if (ev.pinchStart) {
@@ -844,18 +1028,44 @@ function trackLoop(nowMs) {
   if (webcamEl.readyState < 2 || webcamEl.currentTime === lastVideoTime || !handLandmarker) return;
   lastVideoTime = webcamEl.currentTime;
 
+  trackTick += 1;
   const results = handLandmarker.detectForVideo(webcamEl, nowMs);
+  const allHands = (results && results.landmarks) ? results.landmarks : [];
+
+  // Staggered Face Mesh (every 2nd frame) & Body Pose (every 3rd frame) keeps GPU smooth!
+  if (fullTrackEnabled) {
+    if (faceLandmarker && (trackTick % 2 === 0)) {
+      const fRes = faceLandmarker.detectForVideo(webcamEl, nowMs);
+      cachedFace = (fRes && fRes.faceLandmarks && fRes.faceLandmarks.length > 0) ? fRes.faceLandmarks[0] : null;
+      cachedFaceTag = "FACE LOCK";
+      if (cachedFace && fRes.faceBlendshapes && fRes.faceBlendshapes.length > 0) {
+        const cats = fRes.faceBlendshapes[0].categories || [];
+        const score = (n) => (cats.find((c) => c.categoryName === n)?.score || 0);
+        if ((score("mouthSmileLeft") + score("mouthSmileRight")) * 0.5 > 0.42) cachedFaceTag = "FACE · SMILE";
+        else if (score("jawOpen") > 0.45) cachedFaceTag = "FACE · OPEN";
+        else if (score("eyeBlinkLeft") > 0.5 && score("eyeBlinkRight") > 0.5) cachedFaceTag = "FACE · BLINK";
+      }
+    }
+    if (poseLandmarker && (trackTick % 3 === 0)) {
+      const pRes = poseLandmarker.detectForVideo(webcamEl, nowMs);
+      cachedPose = (pRes && pRes.landmarks && pRes.landmarks.length > 0) ? pRes.landmarks[0] : null;
+    }
+  }
+
   fpsCounter += 1;
   if (nowMs - fpsWindowStart >= 1000) {
-    perfBadge.textContent = `${fpsCounter} FPS · ${activeDelegate}`;
+    const tags = [`${allHands.length}H`];
+    if (cachedFace) tags.push("F");
+    if (cachedPose) tags.push("B");
+    perfBadge.textContent = `${fpsCounter} FPS · ${activeDelegate} · ${tags.join("+")}`;
     fpsCounter = 0;
     fpsWindowStart = nowMs;
   }
 
-  if (results && results.landmarks && results.landmarks.length > 0) {
-    handleGestureFrame(results.landmarks[0], nowMs);
+  if (allHands.length > 0) {
+    handleGestureFrame(allHands, nowMs);
   } else {
-    skelCtx.clearRect(0, 0, skelCanvas.width, skelCanvas.height);
+    drawBiometricOverlay([], false);
     pinchCursor.classList.remove("visible", "pinched");
     camStage.classList.remove("active-grab");
     cursorProgress.style.strokeDasharray = `0 ${CURSOR_RING_LEN}`;
@@ -865,7 +1075,8 @@ function trackLoop(nowMs) {
       dialState[grabbedDial].el.classList.remove("grabbed");
       grabbedDial = null;
     }
-    setGestureBadge(airStringsMode ? `STRINGS ${airStrings.strings.length}/${MAX_STRINGS}` : "NO HAND", airStringsMode);
+    const bioStatus = cachedFace && cachedPose ? "FACE + BODY" : (cachedFace ? "FACE LOCK" : (cachedPose ? "BODY LOCK" : "NO HAND"));
+    setGestureBadge(airStringsMode ? `STRINGS ${airStrings.strings.length}/${MAX_STRINGS}` : bioStatus, airStringsMode);
     if (airStringsMode) airStrings.resetTracking();
   }
 }
@@ -877,6 +1088,11 @@ function stopCamera() {
   webcamEl.srcObject = null;
   webcamEl.classList.remove("live");
   camStandby.classList.remove("hidden");
+  cachedFace = null;
+  cachedPose = null;
+  cachedFaceTag = "";
+  trackTick = 0;
+  lastVideoTime = -1;
   skelCtx.clearRect(0, 0, skelCanvas.width, skelCanvas.height);
   pinchCursor.classList.remove("visible", "pinched");
   camStage.classList.remove("active-grab");

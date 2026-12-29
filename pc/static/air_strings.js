@@ -125,6 +125,7 @@ export class AirStringsEngine {
     this.draft = null;
     this.prevTips = null;
     this.prevMs = 0;
+    this.handStates = new Map();
 
     // Loop recorder state
     this.recording = false;
@@ -253,6 +254,7 @@ export class AirStringsEngine {
     this.strings = [];
     this.draft = null;
     this.prevTips = null;
+    this.handStates.clear();
     this.loopEvents = [];
     this.recording = false;
     this.playingLoop = false;
@@ -264,6 +266,7 @@ export class AirStringsEngine {
     this.draft = null;
     this.prevTips = null;
     this.prevMs = 0;
+    this.handStates.clear();
   }
 
   /** Advance loop playback clock independently of hand presence. */
@@ -282,60 +285,91 @@ export class AirStringsEngine {
     this.lastLoopOffsetMs = offset;
   }
 
-  /** Process one MediaPipe hand frame (mirrored normalized coordinates). */
+  /** Process one MediaPipe hand frame (delegates to multi-hand tracker). */
   updateHand(lm, nowMs) {
-    const ratio = computePinchRatio(lm);
-    const wasPinched = this.isPinched;
-    this.isPinched = wasPinched ? ratio <= PINCH_OFF_THRESHOLD : ratio < PINCH_ON_THRESHOLD;
-    const pinchPt = computeCursorMidpoint(lm, true);
+    return this.updateHands(lm ? [lm] : [], nowMs);
+  }
 
-    // Drawing mode: pinch & drag anchors a string
-    if (this.isPinched) {
-      if (!wasPinched) {
-        if (this.strings.length < MAX_STRINGS) {
-          this.draft = { a: { ...pinchPt }, b: { ...pinchPt } };
-          this.lastStatus = "Drag to stretch string, release to place";
-        } else {
-          this.lastStatus = "Max 8 strings reached — press Clear";
-        }
-      } else if (this.draft) {
-        this.draft.b = { ...pinchPt };
+  /** Process all detected MediaPipe hands simultaneously (mirrored normalized coords). */
+  updateHands(handsList, nowMs) {
+    const hands = Array.isArray(handsList) ? handsList.filter(Boolean) : [];
+    // Drop stale per-hand states so returning hands never draw phantom strum lines
+    for (const key of Array.from(this.handStates.keys())) {
+      if (key >= hands.length) this.handStates.delete(key);
+    }
+
+    let anyDrawing = false;
+    for (let hIdx = 0; hIdx < hands.length; hIdx++) {
+      const lm = hands[hIdx];
+      let hs = this.handStates.get(hIdx);
+      if (!hs) {
+        hs = { isPinched: false, draft: null, prevTips: null, prevMs: 0 };
+        this.handStates.set(hIdx, hs);
       }
-      this.prevTips = null;
-      this.prevMs = nowMs;
-      return { drawing: true, status: this.lastStatus, count: this.strings.length };
-    }
 
-    // Pinch released -> commit drafted string
-    if (wasPinched && this.draft) {
-      this.addString(this.draft.a, this.draft.b);
-      this.draft = null;
-    }
+      const ratio = computePinchRatio(lm);
+      const wasPinched = hs.isPinched;
+      hs.isPinched = wasPinched ? ratio <= PINCH_OFF_THRESHOLD : ratio < PINCH_ON_THRESHOLD;
+      const pinchPt = computeCursorMidpoint(lm, true);
 
-    // Fast-strum detection across previous->current fingertip segments
-    const curTips = STRUM_TIPS.map((i) => ({ x: 1 - lm[i].x, y: lm[i].y }));
-    const dtSec = this.prevMs > 0 ? Math.max(0.016, (nowMs - this.prevMs) / 1000) : 0.066;
+      // Drawing mode: pinch & drag anchors a string for this hand
+      if (hs.isPinched) {
+        anyDrawing = true;
+        if (!wasPinched) {
+          if (this.strings.length < MAX_STRINGS) {
+            hs.draft = { a: { ...pinchPt }, b: { ...pinchPt } };
+            this.lastStatus = "Drag to stretch string, release to place";
+          } else {
+            this.lastStatus = "Max 8 strings reached — press Clear";
+          }
+        } else if (hs.draft) {
+          hs.draft.b = { ...pinchPt };
+        }
+        hs.prevTips = null;
+        hs.prevMs = nowMs;
+        continue;
+      }
 
-    if (this.prevTips && this.strings.length > 0) {
-      for (const s of this.strings) {
-        if (nowMs - s.lastPluckMs < PLUCK_COOLDOWN_MS) continue;
-        for (let t = 0; t < curTips.length; t++) {
-          const p0 = this.prevTips[t];
-          const p1 = curTips[t];
-          const segDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-          if (segDist < 0.004) continue;
-          if (segmentsIntersect(p0, p1, s.a, s.b)) {
-            const vel = speedToVolume(segDist / dtSec);
-            this.triggerPluck(s, vel, nowMs, false);
-            break;
+      // Pinch released -> commit drafted string
+      if (wasPinched && hs.draft) {
+        this.addString(hs.draft.a, hs.draft.b);
+        hs.draft = null;
+      }
+
+      // Fast-strum detection across previous->current fingertip segments
+      const curTips = STRUM_TIPS.map((i) => ({ x: 1 - lm[i].x, y: lm[i].y }));
+      const dtSec = hs.prevMs > 0 ? Math.max(0.016, (nowMs - hs.prevMs) / 1000) : 0.066;
+
+      if (hs.prevTips && this.strings.length > 0) {
+        for (const s of this.strings) {
+          if (nowMs - s.lastPluckMs < PLUCK_COOLDOWN_MS) continue;
+          for (let t = 0; t < curTips.length; t++) {
+            const p0 = hs.prevTips[t];
+            const p1 = curTips[t];
+            const segDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+            // Ignore tiny jitter and sudden hand-index swap teleports
+            if (segDist < 0.004 || segDist > 0.35) continue;
+            if (segmentsIntersect(p0, p1, s.a, s.b)) {
+              const vel = speedToVolume(segDist / dtSec);
+              this.triggerPluck(s, vel, nowMs, false);
+              break;
+            }
           }
         }
       }
+
+      hs.prevTips = curTips;
+      hs.prevMs = nowMs;
     }
 
-    this.prevTips = curTips;
-    this.prevMs = nowMs;
-    return { drawing: false, status: this.lastStatus, count: this.strings.length };
+    // Mirror primary hand state onto legacy properties for single-hand callers
+    const h0 = this.handStates.get(0);
+    this.isPinched = Boolean(h0 && h0.isPinched);
+    this.draft = h0 ? h0.draft : null;
+    this.prevTips = h0 ? h0.prevTips : null;
+    this.prevMs = h0 ? h0.prevMs : 0;
+
+    return { drawing: anyDrawing, status: this.lastStatus, count: this.strings.length, hands: hands.length };
   }
 
   /** Render glowing vibrating monochrome strings + preview draft onto the HUD overlay canvas. */
@@ -414,13 +448,18 @@ export class AirStringsEngine {
       drawNotePill(mx, my - 16, s.note.label, energy > 0.14);
     }
 
-    // Live preview dashed string while pinch-dragging
-    if (this.draft) {
-      const x1 = this.draft.a.x * width;
-      const y1 = this.draft.a.y * height;
-      const x2 = this.draft.b.x * width;
-      const y2 = this.draft.b.y * height;
-      const len = Math.hypot(this.draft.b.x - this.draft.a.x, this.draft.b.y - this.draft.a.y);
+    // Live preview dashed string(s) while either hand pinch-drags
+    const drafts = [];
+    for (const hs of this.handStates.values()) {
+      if (hs.draft) drafts.push(hs.draft);
+    }
+    if (drafts.length === 0 && this.draft) drafts.push(this.draft);
+    for (const d of drafts) {
+      const x1 = d.a.x * width;
+      const y1 = d.a.y * height;
+      const x2 = d.b.x * width;
+      const y2 = d.b.y * height;
+      const len = Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y);
       ctx.save();
       ctx.setLineDash([5, 5]);
       ctx.strokeStyle = "rgba(255,255,255,0.85)";
