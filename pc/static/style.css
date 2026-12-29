@@ -421,6 +421,15 @@ html, body {
 .tile:active:not(:disabled) .ic { stroke: #050505; }
 .tile.danger-tile .ic { stroke: var(--muted); }
 .tile.danger-tile:hover:not(:disabled) .ic { stroke: var(--red); }
+.tile.tile-wide { grid-column: span 2; flex-direction: row; gap: 8px; padding: 6px 10px; }
+.tile.airkeys-active {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #050505;
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.25);
+}
+.tile.airkeys-active .ic { stroke: #050505; }
+.tile.airkeys-active::before { color: rgba(5, 5, 5, 0.55); }
 .tile:disabled { opacity: 0.24; cursor: not-allowed; }
 .tile:disabled .ic { stroke: var(--muted); }
 

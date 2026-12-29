@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=11" />
+  <link rel="stylesheet" href="/static/style.css?v=12" />
 </head>
 <body>
   <!-- Full-viewport living tactical backdrop (neural constellation, 3D floor grid, radar pulses) -->
@@ -125,6 +125,10 @@
           <button class="tile danger-tile" data-action="clear_logs" type="button">
             <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
             <span class="tile-lbl">Clear Logs</span>
+          </button>
+          <button class="tile tile-wide" id="tileAirKeys" data-action="airkeys_toggle" type="button">
+            <svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1.5M10 10h1.5M14 10h1.5M17.5 10H18M6.5 14h11"/></svg>
+            <span class="tile-lbl" id="airKeysLbl">AirKeys</span>
           </button>
         </div>
 
@@ -423,6 +427,6 @@
     </div>
   </div>
 
-  <script type="module" src="/static/app.js?v=15"></script>
+  <script type="module" src="/static/app.js?v=16"></script>
 </body>
 </html>

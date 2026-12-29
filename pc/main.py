@@ -180,6 +180,7 @@ class SkydiveHub:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._hotkey_active = False
         self._hotkey_task: asyncio.Task | None = None
+        self._airkeys_proc: Any = None
         import ssl
         import httpx
         import truststore
@@ -882,6 +883,52 @@ class SkydiveHub:
             await self.ws_mgr.broadcast_hud(MessageType.CLEAR_LOGS, {})
             return
 
+        if action == "airkeys_toggle":
+            import subprocess
+            import sys
+            proc = self._airkeys_proc
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=2.0)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                self._airkeys_proc = None
+                await self.emit_log("info", "[AIRKEYS] Stopped.")
+                await self.ws_mgr.broadcast_hud(
+                    MessageType.ACTION_RESULT,
+                    {"ok": True, "agent": "airkeys", "airkeys_running": False, "message": "AirKeys stopped."},
+                )
+                return
+
+            ak_py = self.settings.root_dir / ".venv_airkeys" / "Scripts" / "python.exe"
+            py_exe = str(ak_py) if ak_py.exists() else sys.executable
+            env = dict(__import__("os").environ)
+            env["PYTHONPATH"] = str(self.settings.root_dir)
+            env["TEMP"] = str(self.settings.root_dir / "cache" / "temp")
+            env["TMP"] = str(self.settings.root_dir / "cache" / "temp")
+            try:
+                self._airkeys_proc = subprocess.Popen(
+                    [py_exe, "-m", "pc.airkeys.airkeys_engine", "--grid"],
+                    cwd=str(self.settings.root_dir),
+                    env=env,
+                )
+                await self.emit_log("info", "[AIRKEYS] Launched (typing OFF by default; press F8/T to type, F9 to stop).")
+                await self.ws_mgr.broadcast_hud(
+                    MessageType.ACTION_RESULT,
+                    {"ok": True, "agent": "airkeys", "airkeys_running": True, "message": "AirKeys ON (F8/T type, C calibrate, G grid)."},
+                )
+            except Exception as exc:
+                await self.emit_log("error", f"[AIRKEYS] Launch failed: {exc}")
+                await self.ws_mgr.broadcast_hud(
+                    MessageType.ACTION_RESULT,
+                    {"ok": False, "agent": "airkeys", "airkeys_running": False, "message": f"AirKeys failed: {exc}"},
+                )
+            return
+
         if action == "start_listening":
             self.safety.clear_stop()
             if target == "pi":
@@ -1138,6 +1185,11 @@ class SkydiveHub:
 
     async def on_cleanup(self, _app: web.Application) -> None:
         self._hotkey_active = False
+        if self._airkeys_proc is not None and self._airkeys_proc.poll() is None:
+            try:
+                self._airkeys_proc.terminate()
+            except Exception:
+                pass
         self.speaker.stop()
         self.relay.stop()
         self.hotkey.stop()

@@ -184,6 +184,12 @@ document.querySelectorAll(".tile").forEach((tile) => {
       send("clear_logs");
       return;
     }
+    if (action === "airkeys_toggle") {
+      // Auto-release HUD webcam before launching AirKeys so both never fight over camera!
+      stopCamera();
+      sendGestureAction("airkeys_toggle");
+      return;
+    }
     sendGestureAction(action);
   });
 });
@@ -300,6 +306,13 @@ function connect() {
       document.getElementById("lastTranscript").textContent = p.text || "—";
     } else if (msg.type === "action_result") {
       document.getElementById("agentActivity").textContent = `${p.agent || "agent"}: ${p.message || ""}`;
+      if (p.agent === "airkeys") {
+        const akTile = document.getElementById("tileAirKeys");
+        const akLbl = document.getElementById("airKeysLbl");
+        const running = Boolean(p.airkeys_running);
+        if (akTile) akTile.classList.toggle("airkeys-active", running);
+        if (akLbl) akLbl.textContent = running ? "AirKeys ON" : "AirKeys";
+      }
     } else if (msg.type === "tts_state") {
       if (p.speaking) {
         ttsMutedUntil = Number.POSITIVE_INFINITY;
