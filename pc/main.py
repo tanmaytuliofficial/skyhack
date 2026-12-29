@@ -889,8 +889,13 @@ class SkydiveHub:
             proc = self._airkeys_proc
             if proc is not None and proc.poll() is None:
                 try:
-                    proc.terminate()
-                    proc.wait(timeout=2.0)
+                    # Tree-kill on Windows so venv wrapper + child Python process both release webcam!
+                    subprocess.run(
+                        ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3.0,
+                    )
                 except Exception:
                     try:
                         proc.kill()

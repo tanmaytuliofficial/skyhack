@@ -495,15 +495,23 @@ def run_camera_loop(
         except Exception as exc:
             print(f"Warning: could not open ESP32 serial {serial_port}: {exc}")
 
-    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        cap = cv2.VideoCapture(camera_index)
-    if not cap.isOpened():
+    cap = None
+    for attempt in range(4):
+        c = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+        if not c.isOpened():
+            c.release()
+            c = cv2.VideoCapture(camera_index)
+        if c.isOpened():
+            cap = c
+            break
+        c.release()
+        time.sleep(0.45)
+    if cap is None:
         typer.stop_global_hotkeys()
         if piezo:
             piezo.stop()
         landmarker.close()
-        raise RuntimeError(f"Could not open camera index {camera_index}.")
+        raise RuntimeError(f"Could not open camera index {camera_index} (close other apps using webcam and retry).")
 
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
@@ -539,8 +547,10 @@ def run_camera_loop(
             calibrating = False
 
     if not no_window:
-        cv2.namedWindow(win_name)
+        cv2.namedWindow(win_name, cv2.WINDOW_NORMAL)
+        cv2.setWindowProperty(win_name, cv2.WND_PROP_TOPMOST, 1)
         cv2.setMouseCallback(win_name, _on_mouse)
+    brought_to_front = False
 
     smooth_mm: dict[int, tuple[float, float]] = {}
     frame_times: deque[float] = deque(maxlen=30)
@@ -617,6 +627,18 @@ def run_camera_loop(
                     hid_connected=bool(hid_client and hid_client.connected),
                 )
                 cv2.imshow(win_name, panel)
+                if not brought_to_front:
+                    brought_to_front = True
+                    try:
+                        import ctypes as _ct
+                        _h = _ct.windll.user32.FindWindowW(None, win_name)
+                        if _h:
+                            _ct.windll.user32.ShowWindow(_h, 9)
+                            _ct.windll.user32.SetForegroundWindow(_h)
+                        # Drop topmost after popping up so user can switch to Notepad cleanly!
+                        cv2.setWindowProperty(win_name, cv2.WND_PROP_TOPMOST, 0)
+                    except Exception:
+                        pass
                 k = cv2.waitKey(1) & 0xFF
                 if k == ord("q"):
                     break
