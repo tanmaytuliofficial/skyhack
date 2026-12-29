@@ -169,9 +169,11 @@ class SkydiveHub:
         from pc.tts import BuddySpeaker
 
         self.overlay = FloatingPillOverlay(on_close=self._cancel_voice_from_overlay)
+        self._tts_mute_until: float = 0.0
         self.speaker = BuddySpeaker(
             cache_dir=self.settings.root_dir / "cache" / "temp",
-            on_speaking=self.overlay.set_speaking,
+            gemini_api_key=self.settings.gemini_api_key,
+            on_speaking=self._on_tts_state_change,
         )
         self.timers = TimerManager(on_fire=self._on_timer_fired)
         self.hotkey = GlobalHotkeyListener(on_trigger=self._on_global_hotkey)
@@ -421,6 +423,9 @@ class SkydiveHub:
         if not audio_bytes:
             return web.json_response({"ok": False, "message": "No audio received."}, status=400)
 
+        if audio_bytes and self._is_mic_muted_for_tts():
+            return web.json_response({"ok": True, "transcript": "", "message": "Muted while speaking."})
+
         await self.ws_mgr.set_state(SystemState.PROCESSING, "Transcribing...")
         transcript = ""
         stt_done = False
@@ -453,9 +458,12 @@ class SkydiveHub:
             await self.ws_mgr.set_state(SystemState.ERROR, "STT error")
             return web.json_response({"ok": False, "message": f"STT error: {exc2}"}, status=500)
 
-        if not transcript:
+        if not self._is_mic_muted_for_tts() and not transcript:
             await self.ws_mgr.set_state(SystemState.LISTENING, "Listening...")
             return web.json_response({"ok": True, "transcript": "", "message": "No speech detected."})
+        if self._is_probable_echo(transcript):
+            await self.emit_log("warn", f"Ignored speaker echo: '{transcript[:48]}'")
+            return web.json_response({"ok": True, "transcript": "", "message": "Ignored speaker echo."})
 
         self.ws_mgr.last_transcript = transcript
         await self.ws_mgr.broadcast_hud(MessageType.TRANSCRIPT, {"text": transcript, "source": "pc_mic"})
@@ -982,6 +990,47 @@ class SkydiveHub:
             {"ok": True, "agent": "timer", "message": msg, "expression": "SURPRISED", "show_answer": True},
         )
 
+    def _on_tts_state_change(self, active: bool) -> None:
+        """Keep Dynamic Island & browser HUD Auto-VAD cleanly muted while BUDDY speaks (+1.5s tail!)."""
+        self.overlay.set_speaking(active)
+        if active:
+            self._tts_mute_until = time.monotonic() + 45.0
+        else:
+            self._tts_mute_until = time.monotonic() + 1.5
+        if self._loop:
+            try:
+                asyncio.run_coroutine_threadsafe(
+                    self.ws_mgr.broadcast_hud(
+                        MessageType.TTS_STATE,
+                        {"speaking": bool(active), "cooldown_ms": 1500},
+                    ),
+                    self._loop,
+                )
+            except Exception:
+                pass
+
+    def _is_mic_muted_for_tts(self) -> bool:
+        return bool(self.speaker.is_speaking or time.monotonic() < self._tts_mute_until)
+
+    def _is_probable_echo(self, transcript: str) -> bool:
+        """Drop transcripts that mirror BUDDY's own spoken reply (bulletproof acoustic echo guard)."""
+        tr = re.sub(r"[^a-z0-9\s]", "", (transcript or "").lower()).strip()
+        if not tr or len(tr) < 8:
+            return False
+        spoken = re.sub(r"[^a-z0-9\s]", "", (self.speaker.last_spoken_text or "").lower()).strip()
+        if not spoken:
+            return False
+        recently = self.speaker.is_speaking or (time.monotonic() - self.speaker.last_spoken_end) < 14.0
+        if not recently:
+            return False
+        if tr in spoken:
+            return True
+        t_toks = set(tr.split())
+        s_toks = set(spoken.split())
+        if len(t_toks) >= 2 and len(t_toks & s_toks) / len(t_toks) >= 0.60:
+            return True
+        return False
+
     def _cancel_voice_from_overlay(self) -> None:
         """Triggered when user clicks the tiny × button on the Dynamic Island."""
         self._hotkey_active = False
@@ -1009,6 +1058,9 @@ class SkydiveHub:
         from pc.hotkey import record_one_shot_wav
         try:
             while self._hotkey_active:
+                if self._is_mic_muted_for_tts():
+                    await asyncio.sleep(0.12)
+                    continue
                 self.overlay.show("Listening...", kind="listening", duration_ms=0)  # stays pinned!
                 await self.ws_mgr.set_state(SystemState.LISTENING, "Always-on listening (say 'stop' or hold Caps)")
                 wav_bytes = await asyncio.to_thread(
@@ -1018,6 +1070,7 @@ class SkydiveHub:
                     0.013,
                     self.overlay.set_audio_level,
                     lambda: not self._hotkey_active,
+                    self._is_mic_muted_for_tts,
                 )
                 if not self._hotkey_active:
                     break
@@ -1041,6 +1094,9 @@ class SkydiveHub:
                     break
                 if not transcript:
                     continue
+                if self._is_probable_echo(transcript):
+                    self.log.info("Ignored speaker echo: %s", transcript[:50])
+                    continue
                 await self.ws_mgr.broadcast_hud(MessageType.TRANSCRIPT, {"text": transcript, "final": True, "source": "hotkey"})
                 low_tr = transcript.lower().strip(" .,!?;:")
                 if low_tr in ("stop", "ruk", "ruk ja", "stop listening", "cancel listening", "go to sleep", "bye buddy", "exit"):
@@ -1055,15 +1111,15 @@ class SkydiveHub:
                     self.speaker.stop()
                     self.overlay.show("Stopped", kind="idle", duration_ms=1400)
                     break
-                # Wait cleanly until BUDDY finishes reading the full answer aloud (prevents mic echo loop!)
-                await asyncio.sleep(0.25)
+                # Wait cleanly until BUDDY finishes reading + 1.35s room-reverb tail guard!
+                await asyncio.sleep(0.20)
                 if self.speaker.is_speaking:
                     await asyncio.to_thread(
                         self.speaker.wait_until_done,
-                        22.0,
+                        25.0,
                         lambda: not self._hotkey_active,
                     )
-                await asyncio.sleep(0.55)
+                await asyncio.sleep(1.35)
         except Exception as exc:
             self.log.warning("Continuous voice error: %s", exc)
             self.overlay.show(f"Mic error: {exc}", kind="error", duration_ms=2600)

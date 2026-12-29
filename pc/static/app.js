@@ -300,6 +300,19 @@ function connect() {
       document.getElementById("lastTranscript").textContent = p.text || "—";
     } else if (msg.type === "action_result") {
       document.getElementById("agentActivity").textContent = `${p.agent || "agent"}: ${p.message || ""}`;
+    } else if (msg.type === "tts_state") {
+      if (p.speaking) {
+        ttsMutedUntil = Number.POSITIVE_INFINITY;
+        // Abort any partial recording so BUDDY's own speaker output is never sent back!
+        isSpeaking = false;
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+          mediaRecorder.onstop = null;
+          try { mediaRecorder.stop(); } catch {}
+        }
+        recChunks = [];
+      } else {
+        ttsMutedUntil = Date.now() + Number(p.cooldown_ms || 1500);
+      }
     } else if (msg.type === "log") {
       addLog(p.level, p.message);
     } else if (msg.type === "clear_logs") {
@@ -323,6 +336,7 @@ let vadTimer = null;
 let vadWorker = null;
 let peakRms = 0;
 let loudFrames = 0;
+let ttsMutedUntil = 0;
 const VAD_THRESHOLD = 0.012;
 const PEAK_MIN_RMS = 0.018;
 const MIN_LOUD_FRAMES = 2;
@@ -390,6 +404,11 @@ function pumpPcMicLevel() {
   if (!document.hidden) drawWaveform();
 
   const now = Date.now();
+  if (now < ttsMutedUntil) {
+    // Hard echo-gate while BUDDY speaks aloud (+ 1.5s speaker tail cooldown)
+    isSpeaking = false;
+    return;
+  }
   if (!isUploading) {
     if (rms >= VAD_THRESHOLD) {
       lastSpeechMs = now;

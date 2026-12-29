@@ -26,6 +26,7 @@ def record_one_shot_wav(
     threshold: float = 0.013,
     on_level: Callable[[float], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
+    mute_check: Callable[[], bool] | None = None,
 ) -> bytes:
     """Record 1 utterance from default Windows mic into in-memory 16kHz mono WAV bytes with live RMS callback."""
     import numpy as np
@@ -44,6 +45,9 @@ def record_one_shot_wav(
         with sd.InputStream(samplerate=sr, channels=1, dtype="int16", blocksize=block) as stream:
             while True:
                 if should_stop and should_stop():
+                    return b""
+                if mute_check and mute_check():
+                    # Discard any partial audio leaked from BUDDY's own speaker!
                     return b""
                 data, _ = stream.read(block)
                 now = time.monotonic()
