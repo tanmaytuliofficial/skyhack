@@ -19,7 +19,8 @@ class BrowserAgent:
         if intent.intent == "search_web":
             return self.browser.search_web(intent.target, new_tab=want_new_tab)
         if intent.intent == "search_youtube":
-            return self.browser.search_youtube(intent.target, new_tab=want_new_tab)
+            autoplay = bool((intent.params or {}).get("autoplay", False))
+            return self.browser.search_youtube(intent.target, new_tab=want_new_tab, autoplay=autoplay)
         if intent.intent == "click_first_video":
             return self.browser.click_first_video()
         if intent.intent == "click_video_number":

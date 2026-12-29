@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableDelayedExpansion
-title BUDDY by HackLab - Easy Setup
-color 0B
+title BUDDY by HackLab - Windows Setup
+color 0F
 echo.
 echo   ==============================================
 echo        BUDDY by HackLab - 1-Click PC Setup
@@ -18,11 +18,11 @@ if not defined PYCMD (
     where python >nul 2>&1 && set "PYCMD=python"
 )
 if not defined PYCMD (
-    echo [1/5] Python not found. Trying automatic install via winget...
+    echo [1/5] Python not found. Installing Python 3.11 via winget...
     where winget >nul 2>&1
     if errorlevel 1 (
         echo [ERROR] Please install Python 3.11+ from https://www.python.org/downloads/
-        echo         Tick "Add python.exe to PATH" during install, then re-run this script.
+        echo         Tick "Add python.exe to PATH" during install, then re-run INSTALL_BUDDY.bat.
         pause
         exit /b 1
     )
@@ -38,7 +38,7 @@ if not defined PYCMD (
 
 echo [1/5] Using Python: %PYCMD%
 
-:: 2) Create isolated virtual environment inside this repo folder
+:: 2) Create isolated virtual environment inside this folder
 if not exist ".venv\Scripts\python.exe" (
     echo [2/5] Creating private Python workspace (.venv)...
     %PYCMD% -m venv .venv
@@ -52,7 +52,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 :: 3) Install lightweight dependencies (~35 MB)
-echo [3/5] Installing Buddy packages...
+echo [3/5] Installing BUDDY packages...
 .venv\Scripts\python.exe -m pip install --upgrade pip --quiet
 .venv\Scripts\python.exe -m pip install --quiet -r requirements.txt
 if errorlevel 1 (
@@ -62,14 +62,14 @@ if errorlevel 1 (
 )
 
 :: 4) Friendly 1-time personal config (.env stays strictly on YOUR PC)
-echo [4/5] Personalizing your Buddy (keys stay strictly local in .env)...
+echo [4/5] Personalizing your BUDDY (keys stay strictly local in .env)...
 if not exist ".env" (
     echo.
     set /p USER_NAME="Your first name (Enter = friend): "
     if "!USER_NAME!"=="" set "USER_NAME=friend"
     echo.
     echo   FREE Groq key (fast voice + chat): https://console.groq.com/keys
-    set /p GROQ_KEY="Paste Groq API key (Enter to skip for basic offline mode): "
+    set /p GROQ_KEY="Paste Groq API key (Enter to skip for basic mode): "
     echo.
     echo   Optional FREE Gemini key (screen vision + web agent): https://aistudio.google.com/apikey
     set /p GEMINI_KEY="Paste Gemini API key (Enter to skip): "
@@ -104,13 +104,15 @@ if not exist ".env" (
     echo   Existing .env found — keeping your settings. (Run RESET_KEYS.bat to change them.)
 )
 
-:: 5) Build Desktop + Start Menu standalone app shortcuts & launch
-echo [5/5] Building standalone desktop app shortcut...
+:: 5) Build Desktop + Start Menu standalone BUDDY app shortcuts & launch
+echo [5/5] Building standalone BUDDY desktop app...
 call "%ROOT%\BUILD_APP.bat" --no-pause
 
 echo.
 echo   ==============================================
-echo     ALL DONE! Launching BUDDY by HackLab...
+echo     ALL DONE! Launching BUDDY...
+echo     - Hold Caps Lock 0.3s from ANY app to talk!
+echo     - Phone app pairing: http://127.0.0.1:9000/mobile/pair
 echo   ==============================================
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\LAUNCH_BUDDY.ps1"

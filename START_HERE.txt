@@ -1,0 +1,27 @@
+========================================
+   BUDDY by HackLab v3.0 — Quick Start
+========================================
+
+1. Unzip this folder anywhere (e.g. D:\BUDDY or Desktop\BUDDY).
+2. Double-click  INSTALL_BUDDY.bat
+   - Auto-installs Python 3.11 if missing.
+   - Creates a clean local .venv and installs dependencies (~35 MB).
+   - Asks for your name + optional free Groq / Gemini / NVIDIA NIM keys.
+   - Creates the standalone "BUDDY" app shortcut on Desktop & Start Menu.
+3. Done! Hold  Caps Lock (0.3s)  from ANY app to talk!
+
+PHONE REMOTE APP (BUDDY Mobile):
+- Open on your PC:  http://127.0.0.1:9000/mobile/pair
+- Open the LAN link shown there on your phone Chrome, enter your 6-digit PIN,
+  and tap "Add to Home screen".
+- To control your PC from outside home, install free Tailscale on PC & phone.
+
+FEATURES INCLUDED:
+- Stealth Black / Grey / White monochrome PC HUD + Hand Gestures
+- 4x Supersampled pure-black Dynamic Island overlay (drag + close button)
+- Hold Caps Lock 0.3s continuous always-on voice (Groq -> Gemini -> local Whisper)
+- Direct YouTube song autoplay ("play straight up by karan aujla")
+- Universal Vision Web Agent (strict JSON mode + auto model fallback)
+- Active-window smart "enter", "send" / "bhej de", "type", "paste screenshot"
+- Self-learning contact memory + Auto-Undo on "no"
+- Safe 0ms math/units, async chime timers, Workspace Modes & BUDDY Mobile PWA

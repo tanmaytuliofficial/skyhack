@@ -7,6 +7,7 @@ import base64
 import json
 import logging
 import re
+import secrets
 import shutil
 import subprocess
 import time
@@ -41,6 +42,7 @@ from shared.protocol import CONNECTION_TIMEOUT_SEC, MessageType, SystemState
 from shared.schemas import AudioChunkPayload, AudioLevelPayload, AuthPayload, Envelope, make_message
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+MOBILE_DIR = Path(__file__).resolve().parent / "mobile"
 
 
 class LocalTranscriber:
@@ -142,6 +144,9 @@ class SkydiveHub:
         from pc.ai.gemini_audio import GeminiAudioSTT
         self.gemini_stt = GeminiAudioSTT(self.settings.gemini_api_key, self.settings.gemini_vision_model)
         self._stt_cooldown: dict[str, float] = {}
+        self._mobile_sessions: dict[str, float] = {}
+        self._mobile_fail_log: dict[str, list[float]] = {}
+        self._mobile_ws_by_sess: dict[str, set[web.WebSocketResponse]] = {}
         from pc.overlay import FloatingPillOverlay
         from pc.timers import TimerManager
         from pc.hotkey import GlobalHotkeyListener
@@ -921,6 +926,12 @@ class SkydiveHub:
             await self._reject_pi_offline("Pi is offline — switch target to PC or reconnect Pi.")
             return
 
+        if action == "lock_pc":
+            ok, msg = self.win.lock_pc()
+            await self.emit_log("warn" if ok else "error", f"[MOBILE] {msg}")
+            await self.ws_mgr.broadcast_hud(MessageType.ACTION_RESULT, {"ok": ok, "agent": "system_agent", "message": msg})
+            return
+
         if action in pc_cmd_whitelist:
             await self.execute_command(pc_cmd_whitelist[action], source="hud")
             return
@@ -1096,11 +1107,231 @@ class SkydiveHub:
         resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         return resp
 
+    # ---- Secure Mobile PWA & Remote API (/mobile/, /api/mobile/*, /ws/mobile) ----
+    def _client_ip(self, request: web.Request) -> str:
+        cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
+        if cf_ip:
+            return cf_ip
+        xff = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        if xff:
+            return xff
+        return request.remote or "unknown"
+
+    def _mobile_session_id(self, request: web.Request) -> str | None:
+        # 1) Check opaque HttpOnly session cookie
+        sid = request.cookies.get("buddy_msess", "").strip()
+        if sid:
+            exp = self._mobile_sessions.get(sid)
+            if exp and time.time() < exp:
+                return sid
+            self._mobile_sessions.pop(sid, None)
+        # 2) Check Bearer mobile token
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            tok = auth[7:].strip()
+            if verify_token(tok, self.settings.mobile_token):
+                return "bearer"
+        return None
+
+    def _require_mobile_auth(self, request: web.Request) -> str | None:
+        return self._mobile_session_id(request)
+
+    def _is_true_loopback(self, request: web.Request) -> bool:
+        if any(request.headers.get(h) for h in ("CF-Connecting-IP", "X-Forwarded-For", "X-Real-IP")):
+            return False
+        return (request.remote or "") in ("127.0.0.1", "::1")
+
+    async def handle_mobile_redirect(self, _request: web.Request) -> web.Response:
+        raise web.HTTPFound("/mobile/")
+
+    async def handle_mobile_index(self, _request: web.Request) -> web.FileResponse:
+        resp = web.FileResponse(MOBILE_DIR / "index.html")
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return resp
+
+    async def handle_mobile_sw(self, _request: web.Request) -> web.FileResponse:
+        resp = web.FileResponse(MOBILE_DIR / "sw.js")
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Service-Worker-Allowed"] = "/mobile/"
+        return resp
+
+    async def handle_mobile_pair(self, request: web.Request) -> web.Response:
+        """Loopback-ONLY pairing card displayed on your own PC (never reachable over LAN or tunnels)."""
+        if not self._is_true_loopback(request):
+            return web.Response(text="403 Forbidden — open /mobile/pair directly on your PC (127.0.0.1).", status=403)
+        pin = self.settings.mobile_pin
+        lan_url = f"http://{self.settings.pc_ip}:{self.settings.port}/mobile/"
+        html = (
+            "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Pair BUDDY Mobile</title>"
+            "<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
+            "background:#050505;color:#fafafa;font-family:'Segoe UI',system-ui,sans-serif;}"
+            ".card{background:#111113;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:30px 34px;max-width:460px;text-align:center;}"
+            ".pin{font-size:40px;font-weight:800;letter-spacing:10px;margin:18px 0;padding:12px;border-radius:12px;background:#050505;border:1px solid rgba(255,255,255,.22);}"
+            ".url{display:inline-block;margin:6px 0 14px;padding:8px 14px;border-radius:10px;background:#050505;border:1px solid rgba(255,255,255,.12);font-family:Consolas,monospace;font-size:14px;}"
+            ".note{font-size:12px;color:#9ca3af;line-height:1.5;margin-top:10px;}</style></head><body><div class='card'>"
+            "<div style='letter-spacing:4px;font-weight:700;font-size:13px;color:#a1a1aa;'>BUDDY MOBILE PAIRING</div>"
+            f"<div class='pin'>{pin}</div>"
+            f"<div class='url'>{lan_url}</div>"
+            "<div class='note'>1. Home Wi-Fi: open the link above on your phone Chrome, enter the PIN, then tap <b>Add to Home screen</b>.<br/>"
+            "2. Outside the house: install <b>Tailscale</b> (free) on PC &amp; phone, then open <code>http://&lt;your-pc-tailscale-ip&gt;:9000/mobile/</code>.<br/>"
+            "Keep this PIN private. This page only works from localhost (127.0.0.1).</div></div></body></html>"
+        )
+        return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+
+    async def handle_mobile_auth(self, request: web.Request) -> web.Response:
+        ip = self._client_ip(request)
+        now = time.time()
+        fails = [t for t in self._mobile_fail_log.get(ip, []) if now - t < 120.0]
+        self._mobile_fail_log[ip] = fails
+        if len(fails) >= 5:
+            return web.json_response({"ok": False, "message": "Too many attempts. Wait 2 minutes."}, status=429)
+
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "message": "Invalid JSON."}, status=400)
+        secret = str(body.get("secret", "")).strip()
+        ok = verify_token(secret, self.settings.mobile_pin) or verify_token(secret, self.settings.mobile_token)
+        if not ok:
+            fails.append(now)
+            self._mobile_fail_log[ip] = fails
+            await self.emit_log("warn", f"Rejected mobile auth attempt from {ip}")
+            return web.json_response({"ok": False, "message": "Wrong PIN or token."}, status=401)
+
+        self._mobile_fail_log.pop(ip, None)
+        sid = secrets.token_urlsafe(32)
+        self._mobile_sessions[sid] = now + (30 * 86400)
+        is_https = request.secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+        resp = web.json_response({"ok": True})
+        resp.set_cookie(
+            "buddy_msess",
+            sid,
+            max_age=30 * 86400,
+            httponly=True,
+            samesite="Lax",
+            secure=is_https,
+            path="/",
+        )
+        await self.emit_log("info", f"BUDDY Mobile paired session opened from {ip}")
+        return resp
+
+    async def handle_mobile_logout(self, request: web.Request) -> web.Response:
+        sid = request.cookies.get("buddy_msess", "").strip()
+        if sid:
+            self._mobile_sessions.pop(sid, None)
+            for ws in list(self._mobile_ws_by_sess.pop(sid, set())):
+                try:
+                    await ws.close(code=4001, message=b"Logged out")
+                except Exception:
+                    pass
+        resp = web.json_response({"ok": True})
+        resp.del_cookie("buddy_msess", path="/")
+        return resp
+
+    async def handle_mobile_status(self, request: web.Request) -> web.Response:
+        if not self._require_mobile_auth(request):
+            return web.json_response({"ok": False, "message": "Unauthorized"}, status=401)
+        return await self.handle_status(request)
+
+    async def handle_mobile_command(self, request: web.Request) -> web.Response:
+        if not self._require_mobile_auth(request):
+            return web.json_response({"ok": False, "message": "Unauthorized"}, status=401)
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "message": "Invalid JSON"}, status=400)
+        text = str(body.get("text", "")).strip()
+        confirmed = bool(body.get("confirmed", False))
+        if not text:
+            return web.json_response({"ok": False, "message": "Empty command."}, status=400)
+        res = await self.execute_command(text, source="mobile", confirmed=confirmed)
+        return web.json_response(res)
+
+    async def handle_mobile_action(self, request: web.Request) -> web.Response:
+        if not self._require_mobile_auth(request):
+            return web.json_response({"ok": False, "message": "Unauthorized"}, status=401)
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"ok": False, "message": "Invalid JSON"}, status=400)
+        action = str(body.get("action", "")).strip().lower()
+        if action.startswith("pi_") and not self.ws_mgr.pi_online:
+            return web.json_response({"ok": False, "message": "Raspberry Pi is offline."}, status=409)
+        await self._handle_gesture_action(body)
+        return web.json_response({"ok": True, "message": f"Done: {action.replace('_', ' ')}"})
+
+    async def handle_mobile_voice(self, request: web.Request) -> web.Response:
+        if not self._require_mobile_auth(request):
+            return web.json_response({"ok": False, "message": "Unauthorized"}, status=401)
+        return await self.handle_voice_http(request)
+
+    async def handle_mobile_screen(self, request: web.Request) -> web.Response:
+        if not self._require_mobile_auth(request):
+            return web.json_response({"ok": False, "message": "Unauthorized"}, status=401)
+
+        def _snap_jpeg() -> bytes:
+            import io
+            from PIL import Image, ImageGrab
+            img = ImageGrab.grab()
+            w, h = img.size
+            if w > 960:
+                img = img.resize((960, int(h * (960 / float(w)))), Image.Resampling.BILINEAR)
+            buf = io.BytesIO()
+            img.convert("RGB").save(buf, format="JPEG", quality=62, optimize=False)
+            return buf.getvalue()
+
+        try:
+            jpg = await asyncio.to_thread(_snap_jpeg)
+        except Exception as exc:
+            return web.json_response({"ok": False, "message": f"Screen capture failed: {exc}"}, status=500)
+        return web.Response(body=jpg, content_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    async def handle_ws_mobile(self, request: web.Request) -> web.WebSocketResponse:
+        sid = self._require_mobile_auth(request)
+        if not sid:
+            ws_err = web.WebSocketResponse()
+            await ws_err.prepare(request)
+            await ws_err.close(code=4001, message=b"Unauthorized")
+            return ws_err
+        ws = web.WebSocketResponse(heartbeat=30)
+        await ws.prepare(request)
+        self.ws_mgr.register_hud(ws)
+        if sid != "bearer":
+            self._mobile_ws_by_sess.setdefault(sid, set()).add(ws)
+        snap = self.telemetry.snapshot(
+            pi_online=self.ws_mgr.pi_online,
+            pi_device_id=self.ws_mgr.pi_device.device_id if self.ws_mgr.pi_device else None,
+            pi_last_seen=self.ws_mgr.pi_device.last_heartbeat if self.ws_mgr.pi_device else None,
+        )
+        await ws.send_json(make_message(MessageType.TELEMETRY, snap.model_dump()))
+        await ws.send_json(make_message(MessageType.STATE_CHANGE, {"state": self.ws_mgr.state.value}))
+        try:
+            async for _ in ws:
+                pass
+        finally:
+            self.ws_mgr.unregister_hud(ws)
+            if sid != "bearer":
+                self._mobile_ws_by_sess.get(sid, set()).discard(ws)
+        return ws
+
     def build_app(self) -> web.Application:
         app = web.Application(client_max_size=10 * 1024 * 1024)
         app.on_startup.append(self.on_startup)
         app.on_cleanup.append(self.on_cleanup)
         app.router.add_get("/", self.handle_index)
+        app.router.add_get("/mobile", self.handle_mobile_redirect)
+        app.router.add_get("/mobile/", self.handle_mobile_index)
+        app.router.add_get("/mobile/sw.js", self.handle_mobile_sw)
+        app.router.add_get("/mobile/pair", self.handle_mobile_pair)
+        app.router.add_static("/mobile", str(MOBILE_DIR))
+        app.router.add_post("/api/mobile/auth", self.handle_mobile_auth)
+        app.router.add_post("/api/mobile/logout", self.handle_mobile_logout)
+        app.router.add_get("/api/mobile/status", self.handle_mobile_status)
+        app.router.add_post("/api/mobile/command", self.handle_mobile_command)
+        app.router.add_post("/api/mobile/action", self.handle_mobile_action)
+        app.router.add_post("/api/mobile/voice", self.handle_mobile_voice)
+        app.router.add_get("/api/mobile/screen", self.handle_mobile_screen)
+        app.router.add_get("/ws/mobile", self.handle_ws_mobile)
         app.router.add_get("/showcase", self.handle_showcase_redirect)
         app.router.add_get("/showcase/", self.handle_showcase_index)
         app.router.add_static("/showcase", str(Path(self.settings.root_dir) / "showcase"))

@@ -392,22 +392,23 @@ def parse_intent_local(text: str) -> IntentSchema:
     if any(k in low for k in ("first video", "1st video", "click first", "play first", "video 1", "video number 1")):
         return IntentSchema(intent="click_video_number", target="1", risk="low", agent="browser_agent")
 
-    # YouTube search (handles BOTH "search for X in/on youtube" AND "youtube search X")
+    # YouTube search or direct play ("play X on youtube" -> autoplay=True!)
     if "youtube" in low:
-        m_yt_before = re.match(r"^(?:search(?:\s+for)?|find|look\s+up|play)\s+(.+?)\s+(?:in|on)\s+youtube$", raw, flags=re.I)
+        want_play = bool(re.match(r"^(?:play|chalao)\b", raw, flags=re.I))
+        m_yt_before = re.match(r"^(?:search(?:\s+for)?|find|look\s+up|play|chalao)\s+(.+?)\s+(?:in|on)\s+youtube$", raw, flags=re.I)
         if m_yt_before:
             q = m_yt_before.group(1)
         else:
             q = re.sub(r".*youtube(?:\s+and\s+search(?:\s+for)?|\s+search(?:\s+for)?|\s+for)?\s*", "", raw, flags=re.I)
         q = re.sub(r"^[\s.,!?;:]+|[\s.,!?;:]+$", "", q)
-        return IntentSchema(intent="search_youtube", target=q, risk="low", agent="browser_agent")
+        return IntentSchema(intent="search_youtube", target=q, risk="low", agent="browser_agent", params={"autoplay": want_play})
 
-    # Smart "play <song/topic>" (when not video 1/2/3 or pause) -> YouTube search
+    # Smart "play <song/topic>" (when not video 1/2/3 or pause) -> resolve top YouTube video & autoplay!
     m_play_yt = re.match(r"^(?:play|chalao)\s+(.+)$", raw, flags=re.I)
     if m_play_yt:
         pq = m_play_yt.group(1).strip()
         if pq.lower() not in ("pause", "video", "music", "it", "this", "first video", "second video", "third video", "1st video", "2nd video", "3rd video"):
-            return IntentSchema(intent="search_youtube", target=pq, risk="low", agent="browser_agent")
+            return IntentSchema(intent="search_youtube", target=pq, risk="low", agent="browser_agent", params={"autoplay": True})
 
     # Web search
     m_search = re.match(r"^(?:skydive[,\s]+)?(?:search(?:\s+for)?|google)\s+(.+)$", raw, flags=re.I)

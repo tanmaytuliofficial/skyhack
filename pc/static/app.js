@@ -57,7 +57,7 @@ function drawWaveform() {
   const w = waveCanvas.width;
   const h = waveCanvas.height;
   waveCtx.clearRect(0, 0, w, h);
-  waveCtx.strokeStyle = "#35e0ff";
+  waveCtx.strokeStyle = "#e4e4e7";
   waveCtx.lineWidth = 1.6;
   waveCtx.beginPath();
   const mid = h / 2;
@@ -322,11 +322,11 @@ let vadTimer = null;
 let vadWorker = null;
 let peakRms = 0;
 let loudFrames = 0;
-const VAD_THRESHOLD = 0.022;
-const PEAK_MIN_RMS = 0.032;
-const MIN_LOUD_FRAMES = 3;
-const SILENCE_MS = 520;
-const MIN_SPEECH_MS = 320;
+const VAD_THRESHOLD = 0.012;
+const PEAK_MIN_RMS = 0.018;
+const MIN_LOUD_FRAMES = 2;
+const SILENCE_MS = 620;
+const MIN_SPEECH_MS = 260;
 
 function startUtteranceRecorder() {
   if (!pcStream || (mediaRecorder && mediaRecorder.state === "recording")) return;
@@ -344,7 +344,12 @@ function startUtteranceRecorder() {
   mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recChunks.push(e.data); };
   mediaRecorder.onstop = async () => {
     const duration = Date.now() - speechStartMs;
-    if (recChunks.length === 0 || duration < MIN_SPEECH_MS || peakRms < PEAK_MIN_RMS || loudFrames < MIN_LOUD_FRAMES) return;
+    if (recChunks.length === 0 || duration < MIN_SPEECH_MS || peakRms < PEAK_MIN_RMS || loudFrames < MIN_LOUD_FRAMES) {
+      if (duration >= MIN_SPEECH_MS && peakRms >= 0.008) {
+        addLog("warn", `Mic too quiet (peak=${peakRms.toFixed(3)}) — speak closer or hold Caps Lock 0.3s.`);
+      }
+      return;
+    }
     const blob = new Blob(recChunks, { type: "audio/webm" });
     isUploading = true;
     setHudState("PROCESSING", "Transcribing...");
@@ -540,14 +545,14 @@ async function ensureHandLandmarker() {
   return handLandmarker;
 }
 
-function drawSkeleton(lm, isAmber) {
+function drawSkeleton(lm, isActive) {
   const w = skelCanvas.width;
   const h = skelCanvas.height;
   skelCtx.clearRect(0, 0, w, h);
   if (!lm) return;
-  const stroke = isAmber ? "#ffb547" : "#35e0ff";
+  const stroke = isActive ? "#ffffff" : "#d4d4d8";
   skelCtx.strokeStyle = stroke;
-  skelCtx.lineWidth = 2.5;
+  skelCtx.lineWidth = isActive ? 3 : 2.2;
   skelCtx.beginPath();
   for (const [a, b] of HAND_CONNECTIONS) {
     // Mirror X to match mirrored webcam video
@@ -555,7 +560,7 @@ function drawSkeleton(lm, isAmber) {
     skelCtx.lineTo((1 - lm[b].x) * w, lm[b].y * h);
   }
   skelCtx.stroke();
-  skelCtx.fillStyle = isAmber ? "#ffb547" : "#e6f7ff";
+  skelCtx.fillStyle = isActive ? "#ffffff" : "#a1a1aa";
   for (let i = 0; i < lm.length; i++) {
     const r = i === 4 || i === 8 ? 5 : 3;
     skelCtx.beginPath();

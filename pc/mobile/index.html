@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050505" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BUDDY" />
+  <link rel="manifest" href="/mobile/manifest.json" />
+  <link rel="icon" type="image/png" href="/mobile/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/mobile/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/mobile/style.css?v=1" />
+  <title>BUDDY Mobile</title>
+</head>
+<body>
+  <!-- Auth Gate (Mandatory PIN / Token before ANY remote access) -->
+  <section class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <img src="/mobile/icons/icon-192.png" alt="BUDDY" class="auth-logo" />
+      <h1 class="auth-title">BUDDY</h1>
+      <p class="auth-sub">HACKLAB · REMOTE CONSOLE</p>
+      <form id="authForm" autocomplete="off">
+        <label class="field-lbl" for="pinInput">6-DIGIT PAIRING PIN OR TOKEN</label>
+        <input id="pinInput" class="pin-input" type="password" inputmode="text" placeholder="Enter PIN" required />
+        <button type="submit" class="btn-primary full" id="authBtn">Unlock Console</button>
+        <p class="auth-err" id="authErr" hidden></p>
+      </form>
+      <p class="auth-hint">On your PC, open <code>http://127.0.0.1:9000/mobile/pair</code> to view your private pairing PIN.</p>
+    </div>
+  </section>
+
+  <!-- Main Authenticated Mobile App -->
+  <div class="app" id="appShell" hidden>
+    <header class="hdr">
+      <div class="hdr-brand">
+        <img src="/mobile/icons/icon-192.png" alt="BUDDY" class="hdr-logo" />
+        <div>
+          <div class="hdr-name">BUDDY</div>
+          <div class="hdr-state" id="hdrState">STANDBY</div>
+        </div>
+      </div>
+      <div class="hdr-dots">
+        <span class="dot-pill" id="pcPill"><span class="dot"></span>PC</span>
+        <span class="dot-pill offline" id="piPill"><span class="dot"></span>PI</span>
+      </div>
+    </header>
+
+    <main class="views">
+      <!-- TAB 1: HOME / CONTROL DECK -->
+      <section class="view active" id="viewHome">
+        <div class="metrics-grid">
+          <div class="m-card">
+            <div class="m-top"><span>CPU</span><b id="mCpu">0%</b></div>
+            <div class="m-bar"><div class="m-fill" id="mCpuBar"></div></div>
+          </div>
+          <div class="m-card">
+            <div class="m-top"><span>RAM</span><b id="mRam">0%</b></div>
+            <div class="m-bar"><div class="m-fill" id="mRamBar"></div></div>
+          </div>
+          <div class="m-card compact">
+            <span>DISK G:</span><b id="mDisk">-- GB</b>
+          </div>
+          <div class="m-card compact">
+            <span>UPTIME</span><b id="mUp">0s</b>
+          </div>
+        </div>
+
+        <div class="cmd-card">
+          <div class="cmd-row">
+            <input id="cmdInput" type="text" placeholder="Type command for your PC…" />
+            <button class="icon-btn" id="micBtn" type="button" aria-label="Voice command">
+              <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3M8 21h8"/></svg>
+            </button>
+            <button class="btn-primary sm" id="sendBtn" type="button">Send</button>
+          </div>
+          <div class="last-reply" id="lastReply">Ready — connected securely.</div>
+        </div>
+
+        <div class="sec-lbl">QUICK CONTROLS</div>
+        <div class="tile-grid">
+          <button class="tile" data-action="screenshot" type="button">
+            <svg viewBox="0 0 24 24"><path d="M4 9V6a2 2 0 012-2h3M15 4h3a2 2 0 012 2v3M20 15v3a2 2 0 01-2 2h-3M9 20H6a2 2 0 01-2-2v-3"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Screenshot</span>
+          </button>
+          <button class="tile" data-action="analyze_screen" type="button">
+            <svg viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+            <span>Read Screen</span>
+          </button>
+          <button class="tile" data-action="dev_mode" type="button">
+            <svg viewBox="0 0 24 24"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.5 5l-3 14"/></svg>
+            <span>Developer</span>
+          </button>
+          <button class="tile" data-action="focus_mode" type="button">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Focus Mode</span>
+          </button>
+          <button class="tile" data-action="recording_mode" type="button">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
+            <span>Record Mode</span>
+          </button>
+          <button class="tile" data-action="play_pause" type="button">
+            <svg viewBox="0 0 24 24"><path d="M6 7l7 5-7 5zM16 7v10M19 7v10"/></svg>
+            <span>Play / Pause</span>
+          </button>
+          <button class="tile" data-action="mute" type="button">
+            <svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5zM16 9l5 6M21 9l-5 6"/></svg>
+            <span>Mute Audio</span>
+          </button>
+          <button class="tile" data-action="close_tab" type="button">
+            <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>
+            <span>Close Tab</span>
+          </button>
+          <button class="tile" data-action="lock_pc" type="button">
+            <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
+            <span>Lock PC</span>
+          </button>
+          <button class="tile stop-tile" data-action="stop" type="button">
+            <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            <span>STOP ALL</span>
+          </button>
+        </div>
+
+        <div class="sec-lbl">SYSTEM LEVELS</div>
+        <div class="sliders-card">
+          <div class="s-row">
+            <span>VOLUME</span>
+            <input type="range" id="volSlider" min="0" max="100" value="50" />
+            <b id="volVal">50%</b>
+          </div>
+          <div class="s-row">
+            <span>BRIGHT</span>
+            <input type="range" id="briSlider" min="0" max="100" value="70" />
+            <b id="briVal">70%</b>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LIVE PC SCREEN VIEWER -->
+      <section class="view" id="viewScreen">
+        <div class="screen-toolbar">
+          <button class="btn-ghost" id="btnRefreshScreen" type="button">Refresh Frame</button>
+          <button class="btn-ghost" id="btnAutoScreen" type="button">Auto 3s: OFF</button>
+          <button class="btn-ghost" id="btnSnapOpen" type="button">Read Screen</button>
+        </div>
+        <div class="screen-frame" id="screenFrame">
+          <img id="screenImg" alt="PC Screen" hidden />
+          <div class="screen-empty" id="screenEmpty">Tap "Refresh Frame" to pull a live snapshot from your PC.</div>
+        </div>
+        <div class="screen-quick">
+          <button class="chip-btn" data-cmd="scroll down" type="button">Scroll ↓</button>
+          <button class="chip-btn" data-cmd="scroll up" type="button">Scroll ↑</button>
+          <button class="chip-btn" data-cmd="enter" type="button">Enter</button>
+          <button class="chip-btn" data-cmd="next tab" type="button">Next Tab</button>
+          <button class="chip-btn" data-cmd="go back" type="button">Back</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: RASPBERRY PI VISOR -->
+      <section class="view" id="viewPi">
+        <div class="pi-banner" id="piBanner">Checking Raspberry Pi status…</div>
+        <div class="sec-lbl">VISOR EXPRESSIONS</div>
+        <div class="tile-grid three">
+          <button class="tile pi-btn" data-action="pi_happy" type="button"><span>Happy</span></button>
+          <button class="tile pi-btn" data-action="pi_angry" type="button"><span>Angry</span></button>
+          <button class="tile pi-btn" data-action="pi_love" type="button"><span>Love</span></button>
+          <button class="tile pi-btn" data-action="pi_cool" type="button"><span>Cool</span></button>
+          <button class="tile pi-btn" data-action="pi_sad" type="button"><span>Sad</span></button>
+          <button class="tile pi-btn" data-action="pi_wink" type="button"><span>Wink</span></button>
+          <button class="tile pi-btn" data-action="pi_sleepy" type="button"><span>Sleepy</span></button>
+          <button class="tile pi-btn" data-action="pi_clock" type="button"><span>Desk Clock</span></button>
+          <button class="tile pi-btn" data-action="pi_normal" type="button"><span>Idle</span></button>
+        </div>
+        <div class="sec-lbl">PI VOICE</div>
+        <button class="btn-ghost full" id="btnPiListen" type="button">Trigger Pi Mic Listening</button>
+      </section>
+
+      <!-- TAB 4: LOGS & SETTINGS -->
+      <section class="view" id="viewLogs">
+        <div class="settings-card">
+          <button class="btn-primary full" id="btnInstallApp" type="button" hidden>Install BUDDY App on Phone</button>
+          <div class="s-meta">
+            <span>Host</span><b id="metaHost">—</b>
+          </div>
+          <div class="s-meta">
+            <span>PC Status</span><b id="metaState">STANDBY</b>
+          </div>
+          <div class="s-meta">
+            <span>Connection</span><b id="metaWs">Connecting…</b>
+          </div>
+          <div class="settings-btns">
+            <button class="btn-ghost" id="btnClearLogs" type="button">Clear Logs</button>
+            <button class="btn-danger" id="btnLogout" type="button">Lock / Sign Out</button>
+          </div>
+        </div>
+        <div class="sec-lbl">ACTIVITY LOG</div>
+        <div class="log-feed" id="logFeed"></div>
+      </section>
+    </main>
+
+    <!-- Bottom Thumb Navigation -->
+    <nav class="nav" role="tablist">
+      <button class="nav-btn active" data-tab="viewHome" type="button">
+        <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1z"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-btn" data-tab="viewScreen" type="button">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span>Screen</span>
+      </button>
+      <button class="nav-btn" data-tab="viewPi" type="button">
+        <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M8 11.5h2M14 11.5h2"/></svg>
+        <span>Pi</span>
+      </button>
+      <button class="nav-btn" data-tab="viewLogs" type="button">
+        <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+        <span>Logs</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="/mobile/app.js?v=1"></script>
+</body>
+</html>

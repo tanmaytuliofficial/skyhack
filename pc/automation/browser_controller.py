@@ -365,32 +365,46 @@ class BrowserController:
             return False, "Empty search query."
         return self._type_and_go(q, new_tab=new_tab)
 
-    def search_youtube(self, query: str, new_tab: bool = False) -> tuple[bool, str]:
+    def _resolve_youtube_watch_url(self, query: str) -> str | None:
+        """Fetch YouTube search HTML and return the top real watch?v=... URL in ~300ms (zero blind pixel clicks!)."""
+        import ssl
+        import httpx
+        import truststore
+        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}"
+        try:
+            ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            with httpx.Client(verify=ctx, timeout=4.0, follow_redirects=True) as client:
+                r = client.get(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"})
+            if r.status_code != 200:
+                return None
+            # Prefer real videoRenderer entries (skips ads & shelf headers)
+            m = re.search(r'"videoRenderer"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"', r.text)
+            if not m:
+                m = re.search(r'"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"', r.text)
+            if m:
+                return f"https://www.youtube.com/watch?v={m.group(1)}"
+        except Exception:
+            return None
+        return None
+
+    def search_youtube(self, query: str, new_tab: bool = False, autoplay: bool = False) -> tuple[bool, str]:
         q = query.strip(" .,!?;:")
         if not q:
-            return self._type_and_go("youtube.com", new_tab=new_tab)
+            return self.open_url("https://www.youtube.com", new_tab=new_tab)
 
-        rect = self._focus_or_launch_chrome()
-        if rect is not None and self._is_chrome_foreground():
-            wins = self.win.list_windows()
-            chrome_title = next((w["title"] for w in wins if "Google Chrome" in w["title"]), "")
-            if "youtube" in chrome_title.lower():
-                left, top, right, bottom = rect
-                sx = left + int(max(right - left, 400) * 0.42)
-                sy = top + 116  # YouTube top search bar
-                if not self.win.smooth_click(sx, sy, duration=0.18):
-                    return False, "Aborted — manual mouse movement detected."
-                time.sleep(0.04)
-                self.win.press_hotkey("ctrl+a")
-                time.sleep(0.02)
-                self.win.press_hotkey("backspace")
-                self.win.smart_type(q, char_delay=0.008)
-                time.sleep(0.03)
-                self.win.press_hotkey("enter")
-                return True, f"Searched in same YouTube tab: {q}"
+        target_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(q)}"
+        label = f"Searched YouTube: {q}"
+        if autoplay:
+            watch_url = self._resolve_youtube_watch_url(q)
+            if watch_url:
+                target_url = watch_url
+                label = f"Playing on YouTube: {q}"
 
-        url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(q)}"
-        return self._type_and_go(url, new_tab=new_tab)
+        # Reuse an ALREADY-OPEN YouTube tab cleanly via Tab Search, then navigate via address bar (never blind pixel clicks!)
+        if not new_tab:
+            self._switch_to_existing_tab("youtube")
+        ok, msg = self._type_and_go(target_url, new_tab=new_tab)
+        return (ok, label) if ok else (ok, msg)
 
     def click_first_video(self) -> tuple[bool, str]:
         return self.click_video_number(1)

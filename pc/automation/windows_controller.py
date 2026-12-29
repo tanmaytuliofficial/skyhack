@@ -400,6 +400,12 @@ class WindowsController:
         u32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
         return True, "Maximized active window."
 
+    def lock_pc(self) -> tuple[bool, str]:
+        """Lock Windows workstation safely via Win32 LockWorkStation (no shell)."""
+        if ctypes.windll.user32.LockWorkStation():
+            return True, "PC locked."
+        return False, "Could not lock PC."
+
     def human_type(self, text: str, char_delay: float = 0.028) -> None:
         """Type text visibly character-by-character via Win32 SendInput."""
         u32 = ctypes.windll.user32

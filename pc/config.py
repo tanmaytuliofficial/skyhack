@@ -38,27 +38,37 @@ def _read_env_file(path: Path) -> dict[str, str]:
     return values
 
 
-def _ensure_token_in_env(path: Path) -> str:
+def _ensure_env_secret(path: Path, key: str, value_fn) -> str:
     env_vals = _read_env_file(path)
-    existing = os.getenv("SKYDIVE_AUTH_TOKEN", "").strip() or env_vals.get("SKYDIVE_AUTH_TOKEN", "").strip()
+    existing = os.getenv(key, "").strip() or env_vals.get(key, "").strip()
     if existing:
         return existing
 
-    token = secrets.token_urlsafe(32)
+    val = value_fn()
     if path.exists():
         lines = path.read_text(encoding="utf-8").splitlines()
         replaced = False
         for i, line in enumerate(lines):
-            if line.strip().startswith("SKYDIVE_AUTH_TOKEN="):
-                lines[i] = f"SKYDIVE_AUTH_TOKEN={token}"
+            if line.strip().startswith(f"{key}="):
+                lines[i] = f"{key}={val}"
                 replaced = True
                 break
         if not replaced:
-            lines.insert(0, f"SKYDIVE_AUTH_TOKEN={token}")
+            lines.append(f"{key}={val}")
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     else:
-        path.write_text(f"SKYDIVE_AUTH_TOKEN={token}\n", encoding="utf-8")
-    return token
+        path.write_text(f"{key}={val}\n", encoding="utf-8")
+    return val
+
+
+def _ensure_token_in_env(path: Path) -> str:
+    return _ensure_env_secret(path, "SKYDIVE_AUTH_TOKEN", lambda: secrets.token_urlsafe(32))
+
+
+def _ensure_mobile_credentials(path: Path) -> tuple[str, str]:
+    tok = _ensure_env_secret(path, "BUDDY_MOBILE_TOKEN", lambda: secrets.token_urlsafe(32))
+    pin = _ensure_env_secret(path, "BUDDY_MOBILE_PIN", lambda: f"{secrets.randbelow(900000) + 100000}")
+    return tok, pin
 
 
 @dataclass
@@ -69,6 +79,8 @@ class Settings:
     pc_ip: str = "127.0.0.1"
     user_name: str = "friend"
     auth_token: str = ""
+    mobile_token: str = ""
+    mobile_pin: str = ""
     approved_dirs: list[Path] = field(default_factory=list)
     stt_engine: str = "faster_whisper_tiny"
     whisper_model: str = "tiny.en"
@@ -94,6 +106,7 @@ def load_settings() -> Settings:
         return os.getenv(key, env_vals.get(key, default)).strip()
 
     token = _ensure_token_in_env(ENV_PATH)
+    mobile_token, mobile_pin = _ensure_mobile_credentials(ENV_PATH)
     raw_dirs = get("SKYDIVE_APPROVED_DIRS", str(ROOT_DIR))
     approved = [Path(d.strip()).resolve() for d in raw_dirs.split(";") if d.strip()]
 
@@ -104,6 +117,8 @@ def load_settings() -> Settings:
         pc_ip=get("SKYDIVE_PC_IP", "127.0.0.1"),
         user_name=get("BUDDY_USER_NAME", "friend"),
         auth_token=token,
+        mobile_token=mobile_token,
+        mobile_pin=mobile_pin,
         approved_dirs=approved,
         stt_engine=get("SKYDIVE_STT_ENGINE", "faster_whisper_tiny"),
         whisper_model=get("SKYDIVE_WHISPER_MODEL", "tiny.en"),
