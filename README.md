@@ -6,6 +6,7 @@
 
 **Stealth monochrome Windows 11 + Phone + Raspberry Pi 4 AI OS — continuous voice, auto-expanding Dynamic Island, 2-hand + body tracking, Air Strings, AirKeys paper keyboard, native UIA automation, and a global phone remote.**
 
+![License](https://img.shields.io/github/license/tanmaytuliofficial/skyhack?style=flat-square&color=18181b)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-18181b?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Web%20%7C%20Pi%204-27272a?style=flat-square)
 ![UI](https://img.shields.io/badge/HUD-Monochrome%20Cockpit%20%2B%20MediaPipe-fafafa?style=flat-square&logoColor=000000)
@@ -220,6 +221,7 @@ skyhack/
 ├── START_HERE.txt    # Quick-start guide bundled in release zip
 ├── AGENTS.md         # Automated setup guide for AI coding agents
 ├── requirements.txt  # Lightweight Python deps (~35 MB)
+├── LICENSE           # MIT License
 └── .env.example      # Safe config template (zero secrets)
 ```
 
@@ -227,8 +229,7 @@ skyhack/
 
 ## 📄 License
 
-<!-- TODO: add a LICENSE file (e.g. MIT) if you want open-source reuse terms displayed on GitHub -->
-No `LICENSE` file is currently committed in this repository.
+Distributed under the [MIT License](LICENSE). Copyright © 2026 HackLab.
 
 <div align="center">
 
