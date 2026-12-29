@@ -1,4 +1,5 @@
 import { GestureStateMachine, DWELL_CLICK_MS, COOLDOWN_MS } from "/static/gesture_math.js?v=4";
+import { AirStringsEngine, MAX_STRINGS } from "/static/air_strings.js?v=1";
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -26,6 +27,19 @@ const waveCtx = waveCanvas.getContext("2d");
 const webcamEl = document.getElementById("webcam");
 const skelCanvas = document.getElementById("skeletonCanvas");
 const skelCtx = skelCanvas.getContext("2d");
+const stringsCanvas = document.getElementById("stringsCanvas");
+const stringsCtx = stringsCanvas ? stringsCanvas.getContext("2d") : null;
+const airStringsBar = document.getElementById("airStringsBar");
+const tileAirStrings = document.getElementById("tileAirStrings");
+const airStringsLbl = document.getElementById("airStringsLbl");
+const asCount = document.getElementById("asCount");
+const asRecBtn = document.getElementById("asRecBtn");
+const asStopLoopBtn = document.getElementById("asStopLoopBtn");
+const asClearBtn = document.getElementById("asClearBtn");
+const asExitBtn = document.getElementById("asExitBtn");
+const airStrings = new AirStringsEngine();
+let airStringsMode = false;
+let stringsAnimRaf = null;
 const camStandby = document.getElementById("camStandby");
 const btnCamToggle = document.getElementById("btnCamToggle");
 const camToggleLabel = document.getElementById("camToggleLabel");
@@ -185,9 +199,14 @@ document.querySelectorAll(".tile").forEach((tile) => {
       return;
     }
     if (action === "airkeys_toggle") {
-      // Auto-release HUD webcam before launching AirKeys so both never fight over camera!
+      // Auto-release HUD webcam & leave Air Strings before launching AirKeys
+      if (airStringsMode) setAirStringsMode(false);
       stopCamera();
       sendGestureAction("airkeys_toggle");
+      return;
+    }
+    if (action === "air_strings_toggle") {
+      setAirStringsMode(!airStringsMode);
       return;
     }
     sendGestureAction(action);
@@ -614,7 +633,78 @@ function clearHover() {
   }
 }
 
+function updateAirStringsUi() {
+  if (asCount) asCount.textContent = `${airStrings.strings.length} / ${MAX_STRINGS}`;
+  if (asRecBtn) {
+    asRecBtn.textContent = airStrings.recording ? "Stop & Play" : (airStrings.playingLoop ? "Re-Record" : "Rec Loop");
+    asRecBtn.classList.toggle("active", airStrings.recording || airStrings.playingLoop);
+  }
+}
+
+function stringsAnimLoop(nowMs) {
+  if (!airStringsMode) {
+    stringsAnimRaf = null;
+    return;
+  }
+  stringsAnimRaf = requestAnimationFrame(stringsAnimLoop);
+  airStrings.tick(nowMs);
+  if (stringsCtx && stringsCanvas) {
+    airStrings.render(stringsCtx, stringsCanvas.width, stringsCanvas.height, nowMs);
+  }
+  updateAirStringsUi();
+}
+
+function setAirStringsMode(on) {
+  airStringsMode = Boolean(on);
+  if (tileAirStrings) tileAirStrings.classList.toggle("airkeys-active", airStringsMode);
+  if (airStringsLbl) airStringsLbl.textContent = airStringsMode ? "Strings ON" : "Air Strings";
+  if (airStringsBar) airStringsBar.hidden = !airStringsMode;
+  if (airStringsMode) {
+    airStrings.ensureAudio();
+    airStrings.resetTracking();
+    clearHover();
+    resetDwell();
+    pinchCursor.classList.remove("visible", "pinched");
+    if (!camOn) startCamera();
+    if (!stringsAnimRaf) stringsAnimRaf = requestAnimationFrame(stringsAnimLoop);
+    setGestureBadge("AIR STRINGS", true);
+    addLog("info", "Air Strings ON — pinch & drag to draw (max 8), swipe to pluck. Other gestures paused.");
+  } else {
+    airStrings.stopLoop();
+    airStrings.resetTracking();
+    if (stringsAnimRaf) { cancelAnimationFrame(stringsAnimRaf); stringsAnimRaf = null; }
+    if (stringsCtx && stringsCanvas) stringsCtx.clearRect(0, 0, stringsCanvas.width, stringsCanvas.height);
+    setGestureBadge("IDLE", false);
+  }
+  updateAirStringsUi();
+}
+
+asRecBtn?.addEventListener("click", () => {
+  airStrings.toggleLoopRecord(performance.now());
+  updateAirStringsUi();
+});
+asStopLoopBtn?.addEventListener("click", () => {
+  airStrings.stopLoop();
+  updateAirStringsUi();
+});
+asClearBtn?.addEventListener("click", () => {
+  airStrings.clearAll();
+  updateAirStringsUi();
+});
+asExitBtn?.addEventListener("click", () => setAirStringsMode(false));
+
 function handleGestureFrame(lm, nowMs) {
+  // While Air Strings mode is ON, disable ALL other gesture actions (dwell, click, dial, palm, fist, thumbs, swipe)
+  if (airStringsMode) {
+    pinchCursor.classList.remove("visible", "pinched");
+    clearHover();
+    resetDwell();
+    const info = airStrings.updateHand(lm, nowMs);
+    drawSkeleton(lm, info.drawing);
+    setGestureBadge(info.drawing ? "DRAW STRING" : `STRINGS ${info.count}/${MAX_STRINGS}`, info.drawing);
+    updateAirStringsUi();
+    return;
+  }
   const ev = fsm.update(lm, nowMs);
   const px = ev.cursor.x * window.innerWidth;
   const py = ev.cursor.y * window.innerHeight;
@@ -775,7 +865,8 @@ function trackLoop(nowMs) {
       dialState[grabbedDial].el.classList.remove("grabbed");
       grabbedDial = null;
     }
-    setGestureBadge("NO HAND", false);
+    setGestureBadge(airStringsMode ? `STRINGS ${airStrings.strings.length}/${MAX_STRINGS}` : "NO HAND", airStringsMode);
+    if (airStringsMode) airStrings.resetTracking();
   }
 }
 
@@ -917,7 +1008,9 @@ window.BUDDY_UI = {
   setTarget,
   switchPanel,
   renderDial,
-  getState: () => ({ targetDevice, piOnline, activePanel, camOn, volume: dialState.volume.value, brightness: dialState.brightness.value }),
+  setAirStringsMode,
+  airStrings,
+  getState: () => ({ targetDevice, piOnline, activePanel, camOn, airStringsMode, volume: dialState.volume.value, brightness: dialState.brightness.value }),
 };
 
 // ---- Full-Screen BUDDY Tactical Environment + Live Oscilloscope (<= 24 FPS, pauses when hidden/cam on) ----
