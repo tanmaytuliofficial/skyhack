@@ -27,6 +27,8 @@ REGISTERED_TOOLS: dict[str, dict[str, Any]] = {
     "click_video_number": {"risk": "low", "requires_confirmation": False},
     "scroll_page": {"risk": "low", "requires_confirmation": False},
     "find_and_click": {"risk": "low", "requires_confirmation": False},
+    "inspect_ui": {"risk": "low", "requires_confirmation": False},
+    "click_ui": {"risk": "low", "requires_confirmation": False},
     "browser_hotkey": {"risk": "low", "requires_confirmation": False},
     "type_text": {"risk": "low", "requires_confirmation": False},
     "compose_email": {"risk": "low", "requires_confirmation": False},

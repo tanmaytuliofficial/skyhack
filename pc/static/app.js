@@ -283,6 +283,7 @@ function connect() {
       document.getElementById("diskVal").textContent = `C:${p.disk_c_free_gb} G:${p.disk_g_free_gb}G`;
       document.getElementById("netVal").textContent = `${Math.round(Number(p.net_sent_kbps || 0))}/${Math.round(Number(p.net_recv_kbps || 0))}K`;
       document.getElementById("uptimeVal").textContent = `${Math.floor(p.uptime_sec)}s`;
+      pushTelemetrySpark(Number(p.cpu_percent || 0), Number(p.ram_percent || 0));
       setPiOnline(p.pi_online);
     } else if (msg.type === "device_status") {
       setPiOnline(p.pi_online);
@@ -886,6 +887,328 @@ window.BUDDY_UI = {
   renderDial,
   getState: () => ({ targetDevice, piOnline, activePanel, camOn, volume: dialState.volume.value, brightness: dialState.brightness.value }),
 };
+
+// ---- Full-Screen BUDDY Tactical Environment + Live Oscilloscope (<= 24 FPS, pauses when hidden/cam on) ----
+const ambientCanvas = document.getElementById("ambientCanvas");
+const ambientCtx = ambientCanvas ? ambientCanvas.getContext("2d") : null;
+const starkCanvas = document.getElementById("starkCanvas");
+const starkCtx = starkCanvas ? starkCanvas.getContext("2d") : null;
+const sysSpark = document.getElementById("sysSpark");
+const sparkCtx = sysSpark ? sysSpark.getContext("2d") : null;
+const bladeCpu = document.getElementById("bladeCpu");
+const bladeCpuVal = document.getElementById("bladeCpuVal");
+const bladeRam = document.getElementById("bladeRam");
+const bladeRamVal = document.getElementById("bladeRamVal");
+const dockEnergyBar = document.getElementById("dockEnergyBar");
+const reactorReticle = document.getElementById("reactorReticle");
+const reactorCore = document.getElementById("reactorCore");
+const vtCoords = document.getElementById("vtCoords");
+const vtLink = document.getElementById("vtLink");
+const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const cpuHistory = new Array(36).fill(0);
+const ramHistory = new Array(36).fill(0);
+const pulseRings = [];
+let pointerNormX = 0.5;
+let pointerNormY = 0.5;
+
+function spawnPulseRing(strength = 1) {
+  if (reducedMotion || pulseRings.length > 4) return;
+  pulseRings.push({ r: 40, alpha: 0.28 * Math.min(1.5, strength), speed: 6.5 + strength * 2 });
+}
+
+function pushTelemetrySpark(cpu, ram) {
+  const c = Math.max(0, Math.min(100, cpu));
+  const r = Math.max(0, Math.min(100, ram));
+  cpuHistory.push(c);
+  cpuHistory.shift();
+  ramHistory.push(r);
+  ramHistory.shift();
+  if (bladeCpu) bladeCpu.style.height = `${c}%`;
+  if (bladeCpuVal) bladeCpuVal.textContent = String(Math.round(c)).padStart(2, "0");
+  if (bladeRam) bladeRam.style.height = `${r}%`;
+  if (bladeRamVal) bladeRamVal.textContent = String(Math.round(r)).padStart(2, "0");
+  drawSpark();
+}
+
+function drawSpark() {
+  if (!sparkCtx || !sysSpark) return;
+  const w = sysSpark.width;
+  const h = sysSpark.height;
+  sparkCtx.clearRect(0, 0, w, h);
+
+  // Faint horizontal guide lines
+  sparkCtx.strokeStyle = "rgba(255,255,255,0.06)";
+  sparkCtx.lineWidth = 1;
+  for (let g = 1; g < 3; g++) {
+    const gy = (h / 3) * g;
+    sparkCtx.beginPath();
+    sparkCtx.moveTo(0, gy);
+    sparkCtx.lineTo(w, gy);
+    sparkCtx.stroke();
+  }
+
+  const step = w / (cpuHistory.length - 1);
+
+  // RAM dashed trace
+  sparkCtx.save();
+  sparkCtx.setLineDash([3, 3]);
+  sparkCtx.strokeStyle = "rgba(180,180,192,0.52)";
+  sparkCtx.lineWidth = 1.2;
+  sparkCtx.beginPath();
+  ramHistory.forEach((v, i) => {
+    const y = h - 3 - (v / 100) * (h - 6);
+    if (i === 0) sparkCtx.moveTo(0, y);
+    else sparkCtx.lineTo(i * step, y);
+  });
+  sparkCtx.stroke();
+  sparkCtx.restore();
+
+  // CPU solid glowing trace + subtle fill
+  const grad = sparkCtx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(255,255,255,0.22)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  sparkCtx.beginPath();
+  cpuHistory.forEach((v, i) => {
+    const y = h - 3 - (v / 100) * (h - 6);
+    if (i === 0) sparkCtx.moveTo(0, y);
+    else sparkCtx.lineTo(i * step, y);
+  });
+  sparkCtx.strokeStyle = "#fafafa";
+  sparkCtx.lineWidth = 1.6;
+  sparkCtx.stroke();
+  sparkCtx.lineTo(w, h);
+  sparkCtx.lineTo(0, h);
+  sparkCtx.closePath();
+  sparkCtx.fillStyle = grad;
+  sparkCtx.fill();
+}
+drawSpark();
+
+// Full-screen neural constellation nodes (live around margins & behind glass panels)
+const AMB_NODES = Array.from({ length: 42 }, (_, i) => ({
+  x: ((i * 197.3) % 100) / 100,
+  y: ((i * 73.1 + 11) % 100) / 100,
+  vx: (((i % 7) - 3) * 0.00018) || 0.00014,
+  vy: (((i % 5) - 2) * 0.00015) || -0.00012,
+  size: 1.0 + (i % 3) * 0.65,
+}));
+
+let lastStarkDraw = 0;
+let starkAngle = 0;
+const STARK_PARTICLES = Array.from({ length: 32 }, (_, i) => ({
+  angle: (Math.PI * 2 * i) / 32,
+  radius: 0.40 + (i % 5) * 0.095,
+  speed: (i % 2 === 0 ? 1 : -1) * (0.002 + (i % 4) * 0.0009),
+  size: 1 + (i % 3) * 0.5,
+  alpha: 0.16 + (i % 4) * 0.10,
+}));
+
+function sizeCanvases() {
+  if (ambientCanvas) {
+    const aw = Math.max(640, window.innerWidth);
+    const ah = Math.max(480, window.innerHeight);
+    if (ambientCanvas.width !== aw || ambientCanvas.height !== ah) {
+      ambientCanvas.width = aw;
+      ambientCanvas.height = ah;
+    }
+  }
+  if (starkCanvas && camStage) {
+    const r = camStage.getBoundingClientRect();
+    const w = Math.max(320, Math.round(r.width));
+    const h = Math.max(240, Math.round(r.height));
+    if (starkCanvas.width !== w || starkCanvas.height !== h) {
+      starkCanvas.width = w;
+      starkCanvas.height = h;
+    }
+  }
+}
+
+function drawAmbientField(nowMs, latestRms) {
+  if (!ambientCtx || !ambientCanvas) return;
+  const w = ambientCanvas.width;
+  const h = ambientCanvas.height;
+  const cx = w * 0.5;
+  const cy = h * 0.48;
+  ambientCtx.clearRect(0, 0, w, h);
+
+  // Full-width 3D perspective floor grid spanning edge-to-edge behind ALL panels!
+  const horizonY = h * 0.62;
+  ambientCtx.strokeStyle = "rgba(255,255,255,0.055)";
+  ambientCtx.lineWidth = 1;
+  for (let i = -14; i <= 14; i++) {
+    ambientCtx.beginPath();
+    ambientCtx.moveTo(cx + i * 44, horizonY);
+    ambientCtx.lineTo(cx + i * 240, h + 20);
+    ambientCtx.stroke();
+  }
+  const scrollOff = (nowMs * 0.015) % 28;
+  for (let r = 0; r < 8; r++) {
+    const t = r / 8;
+    const yy = horizonY + (t * t) * (h - horizonY + 30) + scrollOff * (t + 0.15);
+    if (yy < h + 4) {
+      ambientCtx.strokeStyle = `rgba(255,255,255,${(0.02 + t * 0.055).toFixed(3)})`;
+      ambientCtx.beginPath();
+      ambientCtx.moveTo(0, yy);
+      ambientCtx.lineTo(w, yy);
+      ambientCtx.stroke();
+    }
+  }
+
+  // Subtle giant full-screen framing arc rings extending past left/right panels
+  ambientCtx.strokeStyle = "rgba(255,255,255,0.045)";
+  ambientCtx.lineWidth = 1;
+  for (const rad of [Math.min(w, h) * 0.48, Math.min(w, h) * 0.64, Math.min(w, h) * 0.80]) {
+    ambientCtx.beginPath();
+    ambientCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ambientCtx.stroke();
+  }
+
+  // Drifting neural constellation mesh behind EVERY panel
+  const shiftX = (pointerNormX - 0.5) * -18;
+  const shiftY = (pointerNormY - 0.5) * -12;
+  for (const n of AMB_NODES) {
+    n.x += n.vx;
+    n.y += n.vy;
+    if (n.x < 0 || n.x > 1) n.vx *= -1;
+    if (n.y < 0 || n.y > 1) n.vy *= -1;
+  }
+  for (let i = 0; i < AMB_NODES.length; i++) {
+    const ax = AMB_NODES[i].x * w + shiftX;
+    const ay = AMB_NODES[i].y * h + shiftY;
+    for (let j = i + 1; j < AMB_NODES.length; j++) {
+      const bx = AMB_NODES[j].x * w + shiftX;
+      const by = AMB_NODES[j].y * h + shiftY;
+      const d = Math.hypot(ax - bx, ay - by);
+      if (d < 165) {
+        ambientCtx.strokeStyle = `rgba(255,255,255,${((1 - d / 165) * 0.12).toFixed(3)})`;
+        ambientCtx.lineWidth = 0.8;
+        ambientCtx.beginPath();
+        ambientCtx.moveTo(ax, ay);
+        ambientCtx.lineTo(bx, by);
+        ambientCtx.stroke();
+      }
+    }
+    ambientCtx.fillStyle = "rgba(255,255,255,0.42)";
+    ambientCtx.beginPath();
+    ambientCtx.arc(ax, ay, AMB_NODES[i].size, 0, Math.PI * 2);
+    ambientCtx.fill();
+  }
+
+  // Expanding full-screen radar pulse wave (periodic + audio spikes!)
+  if (latestRms > 0.03 && Math.random() < 0.18) spawnPulseRing(1.2);
+  if (pulseRings.length === 0 && (nowMs % 4200) < 60) spawnPulseRing(0.8);
+  for (let i = pulseRings.length - 1; i >= 0; i--) {
+    const p = pulseRings[i];
+    p.r += p.speed;
+    p.alpha *= 0.968;
+    if (p.alpha < 0.01 || p.r > Math.hypot(w, h) * 0.65) {
+      pulseRings.splice(i, 1);
+      continue;
+    }
+    ambientCtx.strokeStyle = `rgba(255,255,255,${p.alpha.toFixed(3)})`;
+    ambientCtx.lineWidth = 1.4;
+    ambientCtx.beginPath();
+    ambientCtx.arc(cx, cy, p.r, 0, Math.PI * 2);
+    ambientCtx.stroke();
+  }
+}
+
+function drawStarkBackdrop(nowMs) {
+  requestAnimationFrame(drawStarkBackdrop);
+  if (reducedMotion || document.hidden || camOn) return;
+  if (nowMs - lastStarkDraw < 42) return; // Strict ~24 FPS idle cap
+  lastStarkDraw = nowMs;
+  sizeCanvases();
+
+  const latestRms = waveHistory[waveHistory.length - 1] || 0;
+  drawAmbientField(nowMs, latestRms);
+
+  if (dockEnergyBar) {
+    dockEnergyBar.style.width = `${Math.min(100, latestRms * 1100)}%`;
+  }
+
+  if (!starkCtx || !starkCanvas) return;
+  const w = starkCanvas.width;
+  const h = starkCanvas.height;
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const baseR = Math.min(w, h) * 0.40;
+  starkCtx.clearRect(0, 0, w, h);
+
+  // Real audio-reactive radial equalizer around the reactor core
+  const burstCount = 48;
+  const ringR = baseR * 0.98;
+  for (let i = 0; i < burstCount; i++) {
+    const a = (Math.PI * 2 * i) / burstCount + starkAngle * 0.35;
+    const histVal = waveHistory[i % waveHistory.length] || 0;
+    const idleWave = (Math.sin(nowMs * 0.0022 + i * 0.55) * 0.5 + 0.5) * 6;
+    const barLen = idleWave + Math.min(42, histVal * 170 + latestRms * 60);
+    const x1 = cx + Math.cos(a) * ringR;
+    const y1 = cy + Math.sin(a) * ringR;
+    const x2 = cx + Math.cos(a) * (ringR + barLen);
+    const y2 = cy + Math.sin(a) * (ringR + barLen);
+    starkCtx.strokeStyle = histVal > 0.015 ? "rgba(255,255,255,0.82)" : "rgba(255,255,255,0.20)";
+    starkCtx.lineWidth = histVal > 0.015 ? 2.2 : 1.2;
+    starkCtx.beginPath();
+    starkCtx.moveTo(x1, y1);
+    starkCtx.lineTo(x2, y2);
+    starkCtx.stroke();
+  }
+
+  // Orbiting platinum plasma sparks inside stage
+  starkAngle += 0.004;
+  for (const p of STARK_PARTICLES) {
+    p.angle += p.speed;
+    const px = cx + Math.cos(p.angle) * (Math.min(w, h) * p.radius);
+    const py = cy + Math.sin(p.angle) * (Math.min(w, h) * p.radius * 0.88);
+    starkCtx.fillStyle = `rgba(255,255,255,${p.alpha})`;
+    starkCtx.beginPath();
+    starkCtx.arc(px, py, p.size, 0, Math.PI * 2);
+    starkCtx.fill();
+  }
+
+  if (reactorCore) {
+    const sc = 1 + Math.min(0.12, latestRms * 1.5);
+    reactorCore.style.transform = `scale(${sc.toFixed(3)})`;
+  }
+}
+
+if (!reducedMotion) {
+  requestAnimationFrame(drawStarkBackdrop);
+}
+
+// Gentle global parallax tracking across the entire cockpit
+document.addEventListener("pointermove", (e) => {
+  pointerNormX = e.clientX / Math.max(1, window.innerWidth);
+  pointerNormY = e.clientY / Math.max(1, window.innerHeight);
+  if (reactorReticle && !reducedMotion) {
+    const nx = pointerNormX - 0.5;
+    const ny = pointerNormY - 0.5;
+    reactorReticle.style.transform = `translate3d(${(nx * 18).toFixed(1)}px, ${(ny * 12).toFixed(1)}px, 0)`;
+    if (vtCoords) {
+      vtCoords.textContent = `${(pointerNormX * 100).toFixed(1).padStart(5, "0")} · ${(pointerNormY * 100).toFixed(1).padStart(5, "0")}`;
+    }
+  }
+});
+
+// Pulse wave when any action tile or Send button is pressed
+document.querySelectorAll(".tile, #sendCmdBtn").forEach((el) => {
+  el.addEventListener("click", () => spawnPulseRing(1.3));
+});
+
+// Guarantee boot overlay clears promptly even under heavy CPU load
+const bootFlashEl = document.getElementById("bootFlash");
+if (bootFlashEl) {
+  setTimeout(() => { bootFlashEl.remove(); }, 1050);
+}
+
+// Update subtle header relay etching silently on load
+fetch("/api/phone_pair").then((r) => (r.ok ? r.json() : null)).then((d) => {
+  if (d && vtLink) {
+    vtLink.textContent = d.relay_connected ? "RELAY // ONLINE" : "RELAY // LINKING";
+  }
+}).catch(() => {});
 
 setPiOnline(false);
 switchPanel(0);

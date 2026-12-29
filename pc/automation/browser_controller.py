@@ -282,48 +282,124 @@ class BrowserController:
         user_asked_risky = bool(self._RISKY_BTN_RE.search(goal_low))
 
         history: list[str] = []
+        trace_steps: list[dict[str, Any]] = []
         last_sig = ""
+        no_change_streak = 0
+        from pathlib import Path
+        import json as _json
+        from pc.automation.action_verifier import ActionVerifier
+        from pc.automation.ui_tree import format_ui_digest, get_ui_snapshot, reconcile_ref
+
+        trace_path = Path("logs") / "agent_traces.jsonl"
+        trace_path.parent.mkdir(parents=True, exist_ok=True)
+
+        def _flush_trace(ok_flag: bool, verdict: str) -> None:
+            try:
+                rec = {
+                    "ts": round(time.time(), 3),
+                    "goal": clean_goal[:160],
+                    "ok": ok_flag,
+                    "verdict": verdict[:220],
+                    "steps": trace_steps,
+                }
+                with trace_path.open("a", encoding="utf-8") as tf:
+                    tf.write(_json.dumps(rec) + "\n")
+            except Exception:
+                pass
+
+        verifier = ActionVerifier(self.win)
         for step_idx in range(1, max(1, min(max_steps, 6)) + 1):
             if stop_check and stop_check():
+                _flush_trace(False, "Stopped mid-task.")
                 return False, "Stopped mid-task."
             if not self._is_chrome_foreground():
+                _flush_trace(False, "Chrome lost focus.")
                 return False, "Chrome lost focus — paused web agent to protect other apps."
 
-            plan = self.vision.plan_next_web_action(clean_goal, history=history)
+            ui_snap = get_ui_snapshot(max_elements=80, timeout_sec=4.0)
+            state_id = str(ui_snap.get("state_id", ""))
+            ui_elems = ui_snap.get("elements", []) if ui_snap.get("ok") else []
+            ui_digest = format_ui_digest(ui_elems, limit=42)
+            before_fp = verifier.capture_fingerprint()
+
+            plan = self.vision.plan_next_web_action(clean_goal, history=history, ui_digest=ui_digest)
             act = plan.get("action", "fail")
             ms = plan.get("ms", 0)
             label = plan.get("label", "")
 
+            # NOCA state-bound preflight reconciliation: verify window STILL matches state_id before clicking uia_id!
+            target_via = "vision"
+            tx = plan.get("x")
+            ty = plan.get("y")
+            uid = plan.get("uia_id")
+            if uid is not None and state_id and act in ("click", "type"):
+                ok_ref, ref_el, ref_reason = reconcile_ref(state_id, uid)
+                if ok_ref and ref_el is not None:
+                    tx, ty = int(ref_el["cx"]), int(ref_el["cy"])
+                    label = label or str(ref_el.get("name", ""))
+                    target_via = f"UIA#{uid}"
+                elif tx is None or ty is None:
+                    history.append(f"Step {step_idx}: STALE_REF ({ref_reason})")
+                    trace_steps.append({"step": step_idx, "act": act, "via": f"UIA#{uid}", "status": "stale_ref", "reason": ref_reason})
+                    continue
+
             if act == "done":
                 summary = plan.get("summary") or f"Done in {len(history)} step(s)."
+                _flush_trace(True, summary)
                 return True, summary
 
             if act == "confirm_required":
-                return False, f"Paused before '{label or 'sensitive button'}' — say 'click {label}' to confirm."
+                msg = f"Paused before '{label or 'sensitive button'}' — say 'click {label}' to confirm."
+                _flush_trace(False, msg)
+                return False, msg
 
             if act == "fail":
-                return False, plan.get("reason") or "Could not complete that on this page."
+                msg = plan.get("reason") or "Could not complete that on this page."
+                _flush_trace(False, msg)
+                return False, msg
 
             if act == "click":
+                if tx is None or ty is None:
+                    _flush_trace(False, "Could not resolve element coordinates.")
+                    return False, "Could not resolve element coordinates."
                 if self._RISKY_BTN_RE.search(label) and not user_asked_risky:
-                    return False, f"Paused before '{label}' (sensitive action) — confirm explicitly if you want me to click it."
+                    msg = f"Paused before '{label}' (sensitive action) — confirm explicitly if you want me to click it."
+                    _flush_trace(False, msg)
+                    return False, msg
                 if self._SEND_BTN_RE.search(label) and not user_asked_send:
-                    return False, f"Stopped before '{label}' — review it and say 'click {label}' / 'bhej de' to confirm."
-                sig = f"click:{plan['x'] // 18}:{plan['y'] // 18}"
+                    msg = f"Stopped before '{label}' — review it and say 'click {label}' / 'bhej de' to confirm."
+                    _flush_trace(False, msg)
+                    return False, msg
+                sig = f"click:{tx // 18}:{ty // 18}"
                 if sig == last_sig:
-                    return False, f"Stopped to avoid repeating click on '{label}' — try a more specific instruction."
+                    msg = f"Stopped to avoid repeating click on '{label}' — try a more specific instruction."
+                    _flush_trace(False, msg)
+                    return False, msg
                 last_sig = sig
-                if not self.win.smooth_click(plan["x"], plan["y"], duration=0.18):
+                if not self.win.smooth_click(tx, ty, duration=0.18):
+                    _flush_trace(False, "Manual mouse movement detected.")
                     return False, "Aborted — manual mouse movement detected."
-                history.append(f"Step {step_idx}: clicked '{label or 'element'}' ({ms}ms)")
-                time.sleep(0.65)
+                check = verifier.wait_for_change(before_fp, timeout_sec=1.35)
+                note = "CHANGED" if check["changed"] else "NO_VISIBLE_CHANGE"
+                no_change_streak = 0 if check["changed"] else (no_change_streak + 1)
+                history.append(f"Step {step_idx}: clicked '{label or 'element'}' via {target_via} ({ms}ms) -> {note}")
+                trace_steps.append({"step": step_idx, "act": "click", "label": label[:40], "via": target_via, "state_id": state_id, "ms": ms, "changed": check["changed"], "diff": check["diff_ratio"]})
+                if no_change_streak >= 2:
+                    msg = f"Stopped after 2 clicks caused no visible change (last: '{label}')."
+                    _flush_trace(False, msg)
+                    return False, msg
                 continue
 
             if act == "type":
                 txt = plan.get("text", "")
                 if not txt:
+                    _flush_trace(False, "Empty text to type.")
                     return False, "Web agent returned empty text to type."
-                if not self.win.smooth_click(plan["x"], plan["y"], duration=0.18):
+                if tx is None or ty is None:
+                    _flush_trace(False, "Could not resolve input box coordinates.")
+                    return False, "Could not resolve input box coordinates."
+                if not self.win.smooth_click(tx, ty, duration=0.18):
+                    _flush_trace(False, "Manual mouse movement detected.")
                     return False, "Aborted — manual mouse movement detected."
                 time.sleep(0.06)
                 self.win.press_hotkey("ctrl+a")
@@ -333,16 +409,22 @@ class BrowserController:
                     time.sleep(0.05)
                     self.win.press_hotkey("enter")
                 last_sig = ""
-                history.append(f"Step {step_idx}: typed '{txt}' into '{label or 'input'}' ({ms}ms)")
-                time.sleep(0.75)
+                check = verifier.wait_for_change(before_fp, timeout_sec=1.35)
+                note = "CHANGED" if check["changed"] else "NO_VISIBLE_CHANGE"
+                no_change_streak = 0 if check["changed"] else (no_change_streak + 1)
+                history.append(f"Step {step_idx}: typed '{txt}' into '{label or 'input'}' via {target_via} ({ms}ms) -> {note}")
+                trace_steps.append({"step": step_idx, "act": "type", "label": label[:40], "via": target_via, "state_id": state_id, "ms": ms, "changed": check["changed"], "diff": check["diff_ratio"]})
                 continue
 
             if act == "scroll":
                 direction = "up" if plan.get("direction") == "up" else "down"
                 self.win.mouse_scroll(direction, amount=plan.get("amount", 6))
                 last_sig = ""
-                history.append(f"Step {step_idx}: scrolled {direction}")
-                time.sleep(0.45)
+                no_change_streak = 0
+                check = verifier.wait_for_change(before_fp, timeout_sec=0.8)
+                note = "CHANGED" if check["changed"] else "NO_VISIBLE_CHANGE"
+                history.append(f"Step {step_idx}: scrolled {direction} -> {note}")
+                trace_steps.append({"step": step_idx, "act": "scroll", "direction": direction, "changed": check["changed"], "diff": check["diff_ratio"]})
                 continue
 
             if act == "hotkey":
@@ -443,18 +525,38 @@ class BrowserController:
         return True, f"Scrolled {direction} in Chrome."
 
     def find_and_click(self, label: str) -> tuple[bool, str]:
-        """Focus Chrome, locate any visible button/link/video with Gemini Vision (exact x,y), fallback to Ctrl+F."""
+        """NOCA-pattern hybrid click: Windows UI Automation tree FIRST (0 API cost, exact pixel center) -> Vision fallback -> Ctrl+F."""
         txt = label.strip(" .,!?;:")
         if not txt:
             return False, "Empty button text."
         if not self._focus_or_launch_chrome():
             return False, "Could not locate Chrome window."
+
+        from pc.automation.action_verifier import ActionVerifier
+        from pc.automation.ui_tree import find_element, get_ui_snapshot, reconcile_ref
+
+        verifier = ActionVerifier(self.win)
+        snap = get_ui_snapshot(max_elements=100)
+        el, score = find_element(txt, elements=snap.get("elements", []) if snap.get("ok") else [], min_score=0.68)
+        if el is not None and snap.get("state_id"):
+            ok_ref, ref_el, _ = reconcile_ref(snap["state_id"], int(el["id"]))
+            if ok_ref and ref_el is not None:
+                before_fp = verifier.capture_fingerprint()
+                if not self.win.smooth_click(int(ref_el["cx"]), int(ref_el["cy"]), duration=0.22):
+                    return False, "Aborted — manual mouse movement detected."
+                check = verifier.wait_for_change(before_fp, timeout_sec=0.9)
+                vtag = "verified" if check["changed"] else "clicked"
+                return True, f"UIA {vtag} '{ref_el['name']}' ({ref_el['role']}, match {int(score * 100)}%)."
+
         if self.vision.enabled:
             res = self.vision.locate(txt)
             if res.get("found"):
+                before_fp = verifier.capture_fingerprint()
                 if not self.win.smooth_click(res["x"], res["y"], duration=0.38):
                     return False, "Aborted — manual mouse movement detected."
-                return True, f"Vision clicked '{res.get('label', txt)}' ({res.get('ms')}ms)."
+                check = verifier.wait_for_change(before_fp, timeout_sec=0.9)
+                vtag = "verified" if check["changed"] else "clicked"
+                return True, f"Vision {vtag} '{res.get('label', txt)}' ({res.get('ms')}ms)."
         self.win.press_hotkey("ctrl+f")
         time.sleep(0.08)
         self.win.smart_type(txt, char_delay=0.008)

@@ -1,5 +1,5 @@
 ========================================
-   BUDDY by HackLab v3.0 — Quick Start
+   BUDDY by HackLab v3.1 — Quick Start
 ========================================
 
 1. Unzip this folder anywhere (e.g. D:\BUDDY or Desktop\BUDDY).
@@ -10,18 +10,22 @@
    - Creates the standalone "BUDDY" app shortcut on Desktop & Start Menu.
 3. Done! Hold  Caps Lock (0.3s)  from ANY app to talk!
 
-PHONE REMOTE APP (BUDDY Mobile):
-- Open on your PC:  http://127.0.0.1:9000/mobile/pair
-- Open the LAN link shown there on your phone Chrome, enter your 6-digit PIN,
-  and tap "Add to Home screen".
-- To control your PC from outside home, install free Tailscale on PC & phone.
+CONNECT YOUR PHONE FROM ANYWHERE:
+- Click  CONNECT PHONE  in the PC HUD header for your Device Code + 6-digit PIN.
+- Open  https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/
+  -> tap "..." -> enter Code & PIN.
+- PC screenshots save on PC; phone screenshots save straight to your phone!
 
 FEATURES INCLUDED:
-- Stealth Black / Grey / White monochrome PC HUD + Hand Gestures
+- Full-screen Stealth Black / Grey / White BUDDY Cockpit HUD + Hand Gestures
+  (live oscilloscope, flanking CPU/RAM blades, 10-wedge Arc Reactor, constellation grid)
+- NOCA-pattern Hybrid Desktop Engine (persistent Windows UI Automation worker,
+  Per-Monitor-v2 DPI, state-bound click verification, prompt-injection defense,
+  loop-breaker & "last trace" / "inspect ui" diagnostics)
 - 4x Supersampled pure-black Dynamic Island overlay (drag + close button)
 - Hold Caps Lock 0.3s continuous always-on voice (Groq -> Gemini -> local Whisper)
 - Direct YouTube song autoplay ("play straight up by karan aujla")
-- Universal Vision Web Agent (strict JSON mode + auto model fallback)
+- Universal Vision + UIA Web Agent (strict JSON mode + auto model fallback)
 - Active-window smart "enter", "send" / "bhej de", "type", "paste screenshot"
 - Self-learning contact memory + Auto-Undo on "no"
 - Safe 0ms math/units, async chime timers, Workspace Modes & BUDDY Mobile PWA

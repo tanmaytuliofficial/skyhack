@@ -535,6 +535,110 @@ class CommandRouter:
                 "show_answer": True,
             }
 
+        # NOCA-style last autonomous task trace inspection ("last trace" / "why did that fail")
+        if any(k in low_s for k in ("last trace", "last task trace", "agent trace", "why did that fail", "show trace")):
+            from pathlib import Path
+
+            tp = Path("logs") / "agent_traces.jsonl"
+            if not tp.exists():
+                return {
+                    "ok": False,
+                    "agent": "ui_tree",
+                    "intent": {"intent": "inspect_ui", "target": "trace", "agent": "system_agent", "risk": "low", "requires_confirmation": False},
+                    "message": "No autonomous task traces logged yet.",
+                    "expression": "SURPRISED",
+                    "show_answer": True,
+                }
+            lines = [ln for ln in tp.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+            if not lines:
+                return {
+                    "ok": False,
+                    "agent": "ui_tree",
+                    "intent": {"intent": "inspect_ui", "target": "trace", "agent": "system_agent", "risk": "low", "requires_confirmation": False},
+                    "message": "Trace log is empty.",
+                    "expression": "SURPRISED",
+                    "show_answer": True,
+                }
+            rec = json.loads(lines[-1])
+            msg = f"Last goal '{rec.get('goal', '')[:32]}': {'OK' if rec.get('ok') else 'STOP'} ({len(rec.get('steps', []))} step(s)) — {rec.get('verdict', '')[:60]}"
+            return {
+                "ok": True,
+                "agent": "ui_tree",
+                "intent": {"intent": "inspect_ui", "target": "trace", "agent": "system_agent", "risk": "low", "requires_confirmation": False},
+                "message": msg,
+                "expression": "COOL",
+                "show_answer": True,
+            }
+
+        # NOCA-pattern Live OS Accessibility Inspector (0 API cost, reads real Windows controls!)
+        if any(
+            k in low_s
+            for k in (
+                "inspect ui",
+                "list buttons",
+                "what buttons",
+                "show controls",
+                "scan ui",
+                "ui tree",
+                "buttons on screen",
+            )
+        ):
+            from pc.automation.ui_tree import get_ui_snapshot
+
+            snap = await asyncio.to_thread(get_ui_snapshot, 50, 5.0)
+            if not snap.get("ok") or not snap.get("elements"):
+                msg = "No accessible controls detected in the active window."
+                ok = False
+            else:
+                elems = snap["elements"]
+                preview = ", ".join(f"{e['name']}" for e in elems[:8])
+                msg = f"{len(elems)} controls in '{snap['title'][:28]}' ({snap['ms']}ms): {preview}"
+                ok = True
+            self._remember_step(text, "inspect_ui", snap.get("title", ""), msg)
+            self.safety.log_action("inspect_ui", {"title": snap.get("title", "")}, ok, msg)
+            return {
+                "ok": ok,
+                "agent": "ui_tree",
+                "intent": {"intent": "inspect_ui", "target": snap.get("title", ""), "agent": "system_agent", "risk": "low", "requires_confirmation": False},
+                "message": msg,
+                "expression": "COOL" if ok else "SURPRISED",
+                "show_answer": True,
+            }
+
+        # NOCA-pattern Desktop Accessibility Click inside ANY non-Chrome app ("click Save" / "click Settings")
+        m_click_ui = re.match(r"^(?:click|tap|press\s+button)\s+(?:on\s+|the\s+)?(.+?)(?:\s+button)?$", text.strip(" .,!"), flags=re.I)
+        if m_click_ui:
+            target_lbl = m_click_ui.group(1).strip(" .,!?;:")
+            fg_title = ""
+            try:
+                fg_title = self.agents["system_agent"].win.get_foreground_title()
+            except Exception:
+                pass
+            if target_lbl and fg_title and "chrome" not in fg_title.lower() and not re.search(r"\b(video|youtube|tab|link)\b", target_lbl.lower()):
+                from pc.automation.action_verifier import ActionVerifier
+                from pc.automation.ui_tree import find_element
+
+                el, score = await asyncio.to_thread(find_element, target_lbl, None, 0.65)
+                if el is not None:
+                    win = self.agents["system_agent"].win
+                    verifier = ActionVerifier(win)
+                    before_fp = await asyncio.to_thread(verifier.capture_fingerprint)
+                    clicked = await asyncio.to_thread(win.smooth_click, int(el["cx"]), int(el["cy"]), 0.22)
+                    if clicked:
+                        chk = await asyncio.to_thread(verifier.wait_for_change, before_fp, 0.9)
+                        vtag = "verified" if chk["changed"] else "clicked"
+                        msg = f"UIA {vtag} '{el['name']}' in '{fg_title[:24]}' (match {int(score * 100)}%)."
+                        self._remember_step(text, "click_ui", el["name"], msg)
+                        self.safety.log_action("click_ui", {"label": el["name"], "window": fg_title[:40]}, True, msg)
+                        return {
+                            "ok": True,
+                            "agent": "ui_tree",
+                            "intent": {"intent": "click_ui", "target": el["name"], "agent": "system_agent", "risk": "low", "requires_confirmation": False},
+                            "message": msg,
+                            "expression": "HAPPY",
+                            "show_answer": True,
+                        }
+
         # Zero-latency screenshot & paste-screenshot commands
         low_s_raw = text.strip().lower()
         if any(k in low_s_raw for k in ("paste screenshot", "paste screen shot", "screenshot paste", "paste ss", "ss paste")):
