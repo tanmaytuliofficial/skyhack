@@ -65,10 +65,19 @@ def _ensure_token_in_env(path: Path) -> str:
     return _ensure_env_secret(path, "SKYDIVE_AUTH_TOKEN", lambda: secrets.token_urlsafe(32))
 
 
-def _ensure_mobile_credentials(path: Path) -> tuple[str, str]:
+def _generate_device_code() -> str:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # Unambiguous chars (no 0/O/1/I)
+    p1 = "".join(secrets.choice(alphabet) for _ in range(4))
+    p2 = "".join(secrets.choice(alphabet) for _ in range(4))
+    return f"BDY-{p1}-{p2}"
+
+
+def _ensure_mobile_credentials(path: Path) -> tuple[str, str, str, str]:
     tok = _ensure_env_secret(path, "BUDDY_MOBILE_TOKEN", lambda: secrets.token_urlsafe(32))
     pin = _ensure_env_secret(path, "BUDDY_MOBILE_PIN", lambda: f"{secrets.randbelow(900000) + 100000}")
-    return tok, pin
+    code = _ensure_env_secret(path, "BUDDY_DEVICE_CODE", _generate_device_code)
+    pc_secret = _ensure_env_secret(path, "BUDDY_PC_SECRET", lambda: secrets.token_urlsafe(32))
+    return tok, pin, code, pc_secret
 
 
 @dataclass
@@ -81,6 +90,9 @@ class Settings:
     auth_token: str = ""
     mobile_token: str = ""
     mobile_pin: str = ""
+    device_code: str = ""
+    pc_secret: str = ""
+    relay_url: str = "wss://buddy-by-hacklab.tanmaytulivlogs.workers.dev"
     approved_dirs: list[Path] = field(default_factory=list)
     stt_engine: str = "faster_whisper_tiny"
     whisper_model: str = "tiny.en"
@@ -106,7 +118,7 @@ def load_settings() -> Settings:
         return os.getenv(key, env_vals.get(key, default)).strip()
 
     token = _ensure_token_in_env(ENV_PATH)
-    mobile_token, mobile_pin = _ensure_mobile_credentials(ENV_PATH)
+    mobile_token, mobile_pin, device_code, pc_secret = _ensure_mobile_credentials(ENV_PATH)
     raw_dirs = get("SKYDIVE_APPROVED_DIRS", str(ROOT_DIR))
     approved = [Path(d.strip()).resolve() for d in raw_dirs.split(";") if d.strip()]
 
@@ -119,6 +131,9 @@ def load_settings() -> Settings:
         auth_token=token,
         mobile_token=mobile_token,
         mobile_pin=mobile_pin,
+        device_code=device_code,
+        pc_secret=pc_secret,
+        relay_url=get("BUDDY_RELAY_URL", "wss://buddy-by-hacklab.tanmaytulivlogs.workers.dev"),
         approved_dirs=approved,
         stt_engine=get("SKYDIVE_STT_ENGINE", "faster_whisper_tiny"),
         whisper_model=get("SKYDIVE_WHISPER_MODEL", "tiny.en"),

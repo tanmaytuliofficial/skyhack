@@ -222,10 +222,34 @@
     });
   });
 
+  async function savePcScreenshotToPhone() {
+    lastReply.textContent = "Saving screenshot to phone…";
+    try {
+      const r = await api(`/api/mobile/screen?t=${Date.now()}`);
+      if (!r.ok) { showToast("Screenshot failed."); return; }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `buddy_ss_${Date.now()}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      lastReply.textContent = "Screenshot saved to phone!";
+      showToast("Saved to phone!");
+    } catch {}
+  }
+
   // Command send
   async function runCommand(text) {
     const clean = (text || "").trim();
     if (!clean) return;
+    if (/\b(screenshot|screen\s*shot|take\s+ss|ss\s+le)\b/i.test(clean)) {
+      haptic(15);
+      await savePcScreenshotToPhone();
+      return;
+    }
     lastReply.textContent = `Running: ${clean}`;
     haptic(15);
     try {
@@ -272,6 +296,7 @@
     t.addEventListener("click", () => {
       if (t.disabled) return;
       const act = t.dataset.action;
+      if (act === "screenshot") { savePcScreenshotToPhone(); return; }
       if (act === "lock_pc" && !confirm("Lock your PC screen now?")) return;
       runAction(act, { target: act.startsWith("pi_") ? "pi" : "pc" });
     });

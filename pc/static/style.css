@@ -576,3 +576,48 @@ html, body {
 .cursor-dot { fill: #f4f4f5; }
 .pinch-cursor.pinched .cursor-bg { stroke: #ffffff; stroke-width: 2.2; }
 .pinch-cursor.pinched .cursor-dot { fill: #ffffff; }
+
+/* Connect Your Phone Modal */
+.pair-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.pair-backdrop[hidden] { display: none; }
+.pair-card {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 16px;
+  border: 1px solid var(--hairline-strong);
+  background: #0d0d0f;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75);
+}
+.pair-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: 2px; color: var(--text); }
+.pair-close { background: none; border: none; color: var(--text-soft); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.pair-close:hover { color: #ffffff; }
+.pair-desc { font-size: 12px; line-height: 1.45; color: var(--text-soft); }
+.pair-desc b { color: var(--text); }
+.pair-box {
+  background: #050505;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: center;
+}
+.pair-lbl { font-size: 9px; letter-spacing: 1.8px; color: var(--muted); }
+.pair-code { font-family: Consolas, monospace; font-size: 22px; letter-spacing: 4px; color: #fafafa; }
+.pair-status { font-size: 11px; text-align: center; color: var(--muted); }
+.pair-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

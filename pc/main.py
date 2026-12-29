@@ -147,6 +147,22 @@ class SkydiveHub:
         self._mobile_sessions: dict[str, float] = {}
         self._mobile_fail_log: dict[str, list[float]] = {}
         self._mobile_ws_by_sess: dict[str, set[web.WebSocketResponse]] = {}
+        from pc.relay_client import CloudRelayClient
+        self.relay = CloudRelayClient(
+            relay_url=self.settings.relay_url,
+            device_code=self.settings.device_code,
+            pc_secret=self.settings.pc_secret,
+            pin=self.settings.mobile_pin,
+            device_name="",
+            on_command=lambda txt: self.execute_command(txt, source="phone"),
+            on_action=self._handle_gesture_action,
+            on_click_norm=self._click_primary_norm,
+            get_telemetry=lambda: self.telemetry.snapshot(
+                pi_online=self.ws_mgr.pi_online,
+                pi_device_id=self.ws_mgr.pi_device.device_id if self.ws_mgr.pi_device else None,
+                pi_last_seen=self.ws_mgr.pi_device.last_heartbeat if self.ws_mgr.pi_device else None,
+            ).model_dump(),
+        )
         from pc.overlay import FloatingPillOverlay
         from pc.timers import TimerManager
         from pc.hotkey import GlobalHotkeyListener
@@ -1037,10 +1053,12 @@ class SkydiveHub:
         self.overlay.start()
         self.hotkey.start()
         self._telemetry_task = asyncio.create_task(self._telemetry_loop())
+        self.relay.start()
         self._log_event("info", f"BUDDY by HackLab started on http://{self.settings.pc_ip}:{self.settings.port} (Hold Caps Lock 0.3s to talk)")
 
     async def on_cleanup(self, _app: web.Application) -> None:
         self._hotkey_active = False
+        self.relay.stop()
         self.hotkey.stop()
         self.overlay.stop()
         self.timers.cancel_all()
@@ -1154,6 +1172,57 @@ class SkydiveHub:
         resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         resp.headers["Service-Worker-Allowed"] = "/mobile/"
         return resp
+
+    def _click_primary_norm(self, nx: float, ny: float) -> tuple[bool, str]:
+        """Remote tap-to-click from paired phone using normalized [0..1] screen coords."""
+        from PIL import ImageGrab
+        try:
+            sw, sh = ImageGrab.grab().size
+        except Exception as exc:
+            return False, f"Screen size check failed: {exc}"
+        px = int(max(0, min(sw - 1, nx * sw)))
+        py = int(max(0, min(sh - 1, ny * sh)))
+        ok = self.win.smooth_click(px, py, duration=0.14)
+        return (True, f"Clicked ({px}, {py}).") if ok else (False, "Click aborted — mouse moved locally.")
+
+    async def handle_phone_pair_info(self, request: web.Request) -> web.Response:
+        """Loopback-only JSON backing the PC HUD 'Connect Phone' modal."""
+        if not self._is_true_loopback(request):
+            return web.json_response({"ok": False, "message": "Forbidden"}, status=403)
+        st = self.relay.status_dict()
+        return web.json_response({
+            "ok": True,
+            "device_code": self.settings.device_code,
+            "pin": self.settings.mobile_pin,
+            "phone_url": "https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/",
+            "lan_url": f"http://{self.settings.pc_ip}:{self.settings.port}/mobile/",
+            "relay_connected": st["connected"],
+            "phones_connected": st["phones_connected"],
+            "last_error": st["last_error"],
+        })
+
+    async def handle_phone_pair_reset(self, request: web.Request) -> web.Response:
+        """Rotate pairing PIN from PC HUD and immediately revoke all active phone sessions."""
+        if not self._is_true_loopback(request):
+            return web.json_response({"ok": False, "message": "Forbidden"}, status=403)
+        new_pin = f"{secrets.randbelow(900000) + 100000}"
+        self.settings.mobile_pin = new_pin
+        env_path = Path(self.settings.root_dir) / ".env"
+        if env_path.exists():
+            lines = env_path.read_text(encoding="utf-8").splitlines()
+            updated = False
+            for i, line in enumerate(lines):
+                if line.strip().startswith("BUDDY_MOBILE_PIN="):
+                    lines[i] = f"BUDDY_MOBILE_PIN={new_pin}"
+                    updated = True
+                    break
+            if not updated:
+                lines.append(f"BUDDY_MOBILE_PIN={new_pin}")
+            env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        self._mobile_sessions.clear()
+        await self.relay.update_pin(new_pin)
+        await self.emit_log("warn", "Phone pairing PIN rotated — previous phones revoked.")
+        return await self.handle_phone_pair_info(request)
 
     async def handle_mobile_pair(self, request: web.Request) -> web.Response:
         """Loopback-ONLY pairing card displayed on your own PC (never reachable over LAN or tunnels)."""
@@ -1323,6 +1392,8 @@ class SkydiveHub:
         app.router.add_get("/mobile/", self.handle_mobile_index)
         app.router.add_get("/mobile/sw.js", self.handle_mobile_sw)
         app.router.add_get("/mobile/pair", self.handle_mobile_pair)
+        app.router.add_get("/api/phone_pair", self.handle_phone_pair_info)
+        app.router.add_post("/api/phone_pair/reset", self.handle_phone_pair_reset)
         app.router.add_static("/mobile", str(MOBILE_DIR))
         app.router.add_post("/api/mobile/auth", self.handle_mobile_auth)
         app.router.add_post("/api/mobile/logout", self.handle_mobile_logout)

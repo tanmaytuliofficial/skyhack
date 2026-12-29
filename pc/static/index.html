@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=6" />
+  <link rel="stylesheet" href="/static/style.css?v=7" />
 </head>
 <body>
   <!-- Floating luxury pointer + dwell/hold progress ring -->
@@ -34,6 +34,7 @@
           <span class="cam-dot"></span>
           <span id="camToggleLabel">CAMERA OFF</span>
         </button>
+        <button class="cam-toggle" id="btnPhonePair" type="button">CONNECT PHONE</button>
         <span class="perf-badge" id="perfBadge">15 FPS CAP</span>
       </div>
 
@@ -294,6 +295,30 @@
     </footer>
   </div>
 
-  <script type="module" src="/static/app.js?v=10"></script>
+  <!-- Connect Your Phone Modal (Loopback-only credentials!) -->
+  <div class="pair-backdrop" id="pairModal" hidden>
+    <div class="pair-card">
+      <div class="pair-head">
+        <span>CONNECT YOUR PHONE</span>
+        <button class="pair-close" id="pairClose" type="button" aria-label="Close">×</button>
+      </div>
+      <p class="pair-desc">Open <b>buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/</b> on your phone → tap <b>···</b> → enter this code &amp; PIN to control your PC from anywhere.</p>
+      <div class="pair-box">
+        <span class="pair-lbl">UNIQUE DEVICE CODE</span>
+        <strong class="pair-code" id="pairCode">BDY-····-····</strong>
+      </div>
+      <div class="pair-box">
+        <span class="pair-lbl">6-DIGIT PIN</span>
+        <strong class="pair-code" id="pairPin">······</strong>
+      </div>
+      <div class="pair-status" id="pairStatus">Checking cloud relay…</div>
+      <div class="pair-btns">
+        <button class="btn primary" id="pairCopyBtn" type="button">Copy Details</button>
+        <button class="btn" id="pairResetBtn" type="button">Reset PIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/app.js?v=11"></script>
 </body>
 </html>

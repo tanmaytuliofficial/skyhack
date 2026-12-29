@@ -822,6 +822,62 @@ btnCamToggle.addEventListener("click", () => (camOn ? stopCamera() : startCamera
 window.addEventListener("pagehide", () => { stopCamera(); stopPcMic(); });
 window.addEventListener("beforeunload", () => { stopCamera(); stopPcMic(); });
 
+// ---- Connect Your Phone Modal (Unique Device Code + PIN for worldwide access!) ----
+const btnPhonePair = document.getElementById("btnPhonePair");
+const pairModal = document.getElementById("pairModal");
+const pairClose = document.getElementById("pairClose");
+const pairCode = document.getElementById("pairCode");
+const pairPin = document.getElementById("pairPin");
+const pairStatus = document.getElementById("pairStatus");
+const pairCopyBtn = document.getElementById("pairCopyBtn");
+const pairResetBtn = document.getElementById("pairResetBtn");
+let lastPairInfo = null;
+
+function renderPairInfo(d) {
+  lastPairInfo = d;
+  pairCode.textContent = d.device_code || "BDY-····-····";
+  pairPin.textContent = d.pin || "······";
+  if (d.relay_connected) {
+    pairStatus.textContent = d.phones_connected > 0
+      ? `Cloud relay connected · ${d.phones_connected} phone(s) live!`
+      : "Cloud relay connected · Ready worldwide";
+  } else {
+    pairStatus.textContent = d.last_error ? `Reconnecting… (${d.last_error})` : "Connecting to cloud relay…";
+  }
+}
+
+async function openPairModal() {
+  pairModal.hidden = false;
+  pairStatus.textContent = "Checking cloud relay…";
+  try {
+    const r = await fetch("/api/phone_pair");
+    if (!r.ok) {
+      pairStatus.textContent = "Open this panel directly on your PC.";
+      return;
+    }
+    renderPairInfo(await r.json());
+  } catch {
+    pairStatus.textContent = "Could not load pairing details.";
+  }
+}
+btnPhonePair?.addEventListener("click", openPairModal);
+pairClose?.addEventListener("click", () => { pairModal.hidden = true; });
+pairModal?.addEventListener("click", (e) => { if (e.target === pairModal) pairModal.hidden = true; });
+pairCopyBtn?.addEventListener("click", async () => {
+  if (!lastPairInfo) return;
+  const txt = `BUDDY Phone: ${lastPairInfo.phone_url}\nDevice Code: ${lastPairInfo.device_code}\nPIN: ${lastPairInfo.pin}`;
+  try {
+    await navigator.clipboard.writeText(txt);
+    pairCopyBtn.textContent = "Copied!";
+    setTimeout(() => { pairCopyBtn.textContent = "Copy Details"; }, 1400);
+  } catch {}
+});
+pairResetBtn?.addEventListener("click", async () => {
+  if (!confirm("Generate a new 6-digit PIN and disconnect currently paired phones?")) return;
+  const r = await fetch("/api/phone_pair/reset", { method: "POST" });
+  if (r.ok) renderPairInfo(await r.json());
+});
+
 // Safe test handle for verification
 window.BUDDY_UI = {
   setPiOnline,
