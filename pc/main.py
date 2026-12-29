@@ -166,8 +166,13 @@ class SkydiveHub:
         from pc.overlay import FloatingPillOverlay
         from pc.timers import TimerManager
         from pc.hotkey import GlobalHotkeyListener
+        from pc.tts import BuddySpeaker
 
         self.overlay = FloatingPillOverlay(on_close=self._cancel_voice_from_overlay)
+        self.speaker = BuddySpeaker(
+            cache_dir=self.settings.root_dir / "cache" / "temp",
+            on_speaking=self.overlay.set_speaking,
+        )
         self.timers = TimerManager(on_fire=self._on_timer_fired)
         self.hotkey = GlobalHotkeyListener(on_trigger=self._on_global_hotkey)
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -320,12 +325,19 @@ class SkydiveHub:
         cmd_ms = int((time.perf_counter() - t_cmd) * 1000)
         level = "info" if result.get("ok") else "error"
         await self.emit_log(level, f"{result.get('message', 'Done.')} ({cmd_ms}ms)")
+        answer_msg = str(result.get("message", "Done.")).strip()
         await self.ws_mgr.broadcast_hud(MessageType.ACTION_RESULT, result)
         self.overlay.show(
-            f"{result.get('message', 'Done.')}",
+            answer_msg,
             kind="ok" if result.get("ok") else "error",
-            duration_ms=1300 if self._hotkey_active else 2800,
+            duration_ms=2600 if self._hotkey_active else 3800,
+            auto_hold=True,
         )
+        # Read aloud the exact text displayed in the Dynamic Island (never on STOP)!
+        if result.get("stopped"):
+            self.speaker.stop()
+        elif answer_msg and source != "phone":
+            self.speaker.speak(answer_msg)
 
         if result.get("stopped"):
             await self.ws_mgr.set_state(SystemState.STANDBY, "STOP active")
@@ -973,6 +985,7 @@ class SkydiveHub:
     def _cancel_voice_from_overlay(self) -> None:
         """Triggered when user clicks the tiny × button on the Dynamic Island."""
         self._hotkey_active = False
+        self.speaker.stop()
         self.safety.trigger_stop()
         if self._loop:
             asyncio.run_coroutine_threadsafe(self.ws_mgr.set_state(SystemState.STANDBY, "Ready"), self._loop)
@@ -983,9 +996,11 @@ class SkydiveHub:
             return
         if self._hotkey_active:
             self._hotkey_active = False
+            self.speaker.stop()
             self.overlay.show("Stopped", kind="idle", duration_ms=1300)
             asyncio.run_coroutine_threadsafe(self.ws_mgr.set_state(SystemState.STANDBY, "Ready"), self._loop)
             return
+        self.speaker.stop()
         self._hotkey_active = True
         self._hotkey_task = asyncio.run_coroutine_threadsafe(self._run_continuous_voice(), self._loop)  # type: ignore[assignment]
 
@@ -1037,10 +1052,18 @@ class SkydiveHub:
                 res = await self.execute_command(transcript, source="hotkey")
                 if res.get("stopped"):
                     self._hotkey_active = False
+                    self.speaker.stop()
                     self.overlay.show("Stopped", kind="idle", duration_ms=1400)
                     break
-                # Brief result peek, then IMMEDIATELY resume Listening... inside the Dynamic Island!
-                await asyncio.sleep(1.3)
+                # Wait cleanly until BUDDY finishes reading the full answer aloud (prevents mic echo loop!)
+                await asyncio.sleep(0.25)
+                if self.speaker.is_speaking:
+                    await asyncio.to_thread(
+                        self.speaker.wait_until_done,
+                        22.0,
+                        lambda: not self._hotkey_active,
+                    )
+                await asyncio.sleep(0.55)
         except Exception as exc:
             self.log.warning("Continuous voice error: %s", exc)
             self.overlay.show(f"Mic error: {exc}", kind="error", duration_ms=2600)
@@ -1051,6 +1074,7 @@ class SkydiveHub:
     async def on_startup(self, _app: web.Application) -> None:
         self._loop = asyncio.get_running_loop()
         self.overlay.start()
+        self.speaker.warm()
         self.hotkey.start()
         self._telemetry_task = asyncio.create_task(self._telemetry_loop())
         self.relay.start()
@@ -1058,6 +1082,7 @@ class SkydiveHub:
 
     async def on_cleanup(self, _app: web.Application) -> None:
         self._hotkey_active = False
+        self.speaker.stop()
         self.relay.stop()
         self.hotkey.stop()
         self.overlay.stop()

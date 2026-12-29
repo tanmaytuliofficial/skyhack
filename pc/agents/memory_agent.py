@@ -81,6 +81,12 @@ def answer_local_instant(text: str) -> tuple[str, str] | None:
         return random.choice(["All systems hyped! What about you?", "Living on 5 volts and vibes!"]), "HAPPY"
     if low in ("who are you", "what is your name", "whats your name"):
         return "I'm Buddy, your HackLab co-pilot!", "COOL"
+    if any(p in low for p in ("what can buddy do", "what can a buddy do", "what can you do", "kya kar sakte ho", "your features", "help me buddy")):
+        return (
+            "I control your PC with voice, open apps and YouTube songs, read and click any screen button, "
+            "chat on WhatsApp, run math and timers, take screenshots, and connect to your phone worldwide.",
+            "COOL",
+        )
     if any(p in low for p in ("i love you", "love you buddy", "love u")):
         return random.choice(["Love you too, boss!", f"Right back at you, {os.getenv('BUDDY_USER_NAME', _USER)}!"]), "LOVE"
     if any(p in low for p in ("thank you", "thanks buddy", "thanks", "shukriya")):

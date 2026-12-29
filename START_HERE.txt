@@ -22,7 +22,8 @@ FEATURES INCLUDED:
 - NOCA-pattern Hybrid Desktop Engine (persistent Windows UI Automation worker,
   Per-Monitor-v2 DPI, state-bound click verification, prompt-injection defense,
   loop-breaker & "last trace" / "inspect ui" diagnostics)
-- 4x Supersampled pure-black Dynamic Island overlay (drag + close button)
+- Auto-expanding curved black Dynamic Island (shows FULL answers, zero '...') +
+  instant offline verbatim Read-Aloud TTS (auto-waits before reopening mic!)
 - Hold Caps Lock 0.3s continuous always-on voice (Groq -> Gemini -> local Whisper)
 - Direct YouTube song autoplay ("play straight up by karan aujla")
 - Universal Vision + UIA Web Agent (strict JSON mode + auto model fallback)
