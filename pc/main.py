@@ -164,11 +164,15 @@ class SkydiveHub:
             ).model_dump(),
         )
         from pc.overlay import FloatingPillOverlay
+        from pc.spotlight import ScreenSpotlightOverlay
         from pc.timers import TimerManager
         from pc.hotkey import GlobalHotkeyListener
         from pc.tts import BuddySpeaker
+        from pc.workflows import WorkflowRecorder
 
         self.overlay = FloatingPillOverlay(on_close=self._cancel_voice_from_overlay)
+        self.spotlight = ScreenSpotlightOverlay()
+        self.workflows = WorkflowRecorder(self.conn)
         self._tts_mute_until: float = 0.0
         self.speaker = BuddySpeaker(
             cache_dir=self.settings.root_dir / "cache" / "temp",
@@ -200,6 +204,8 @@ class SkydiveHub:
             memory_agent=MemoryAgent(self.store, self.ai),
             prefs=self.prefs,
             timers=self.timers,
+            workflows=self.workflows,
+            spotlight=self.spotlight,
         )
         self.ws_mgr = WebSocketManager()
         self.transcriber = LocalTranscriber(self.settings.whisper_model)
@@ -329,6 +335,48 @@ class SkydiveHub:
         level = "info" if result.get("ok") else "error"
         await self.emit_log(level, f"{result.get('message', 'Done.')} ({cmd_ms}ms)")
         answer_msg = str(result.get("message", "Done.")).strip()
+
+        # Feature #4: Replay saved workflow steps sequentially with SafetyGuard STOP check
+        wf_steps = result.get("workflow_steps")
+        if isinstance(wf_steps, list) and wf_steps:
+            wf_name = str(result.get("workflow_name", "workflow"))
+            self.overlay.show(f"Workflow: {wf_name} ({len(wf_steps)} steps)", kind="thinking", duration_ms=0)
+            await self.emit_log("info", f"[WORKFLOW] Replaying '{wf_name}' ({len(wf_steps)} steps)")
+            ran = 0
+            last_wf_res: dict[str, Any] = result
+            for idx, st in enumerate(wf_steps, 1):
+                if self.safety.stopped:
+                    last_wf_res = {"ok": True, "stopped": True, "message": f"Workflow '{wf_name}' stopped at step {idx}."}
+                    break
+                cmd_s = str(st.get("cmd", "")).strip()
+                if not cmd_s:
+                    continue
+                await self.ws_mgr.set_state(SystemState.EXECUTING, f"Workflow {wf_name} ({idx}/{len(wf_steps)}): {cmd_s}")
+                self.overlay.show(f"{wf_name} {idx}/{len(wf_steps)}: {cmd_s}", kind="thinking", duration_ms=0)
+                last_wf_res = await self.router.route(
+                    text=cmd_s,
+                    source="workflow",
+                    confirmed=confirmed,
+                    pi_online=self.ws_mgr.pi_online,
+                )
+                ran += 1
+                await self.emit_log("info" if last_wf_res.get("ok") else "warn", f"[WF {idx}/{len(wf_steps)}] {last_wf_res.get('message', '')}")
+                if not last_wf_res.get("ok") or last_wf_res.get("stopped"):
+                    break
+                await asyncio.sleep(0.45)
+            self.workflows.bump_run_count(wf_name)
+            answer_msg = f"Workflow '{wf_name}' done ({ran}/{len(wf_steps)} steps)."
+            result = {**last_wf_res, "agent": "workflow_recorder", "message": answer_msg, "workflow_name": wf_name, "show_answer": True}
+
+        # Feature #4: Auto-capture successful commands while a workflow recording is active
+        elif self.workflows.is_recording and source != "workflow" and result.get("ok"):
+            rec_intent = str((result.get("intent") or {}).get("intent", ""))
+            rec_target = str((result.get("intent") or {}).get("target", ""))
+            added, n_steps = self.workflows.record_step(text, intent=rec_intent, target=rec_target)
+            if added:
+                await self.emit_log("info", f"[REC {n_steps}] Added '{text}' to workflow '{self.workflows.recording_name}'")
+                answer_msg = f"[REC {n_steps}] {answer_msg}"
+
         await self.ws_mgr.broadcast_hud(MessageType.ACTION_RESULT, result)
         self.overlay.show(
             answer_msg,
@@ -401,6 +449,12 @@ class SkydiveHub:
                 "telemetry": snap.model_dump(),
                 "current_command": self.ws_mgr.current_command,
                 "last_transcript": self.ws_mgr.last_transcript,
+                "cloud_stt_configured": bool(
+                    (self.settings.cloud_provider == "groq" and self.settings.cloud_api_key)
+                    or self.gemini_stt.configured
+                ),
+                "recording_workflow": self.workflows.recording_name,
+                "workflows_count": len(self.workflows.list_workflows()),
                 "logs": self.ws_mgr.activity_log[-30:],
             }
         )
@@ -819,9 +873,20 @@ class SkydiveHub:
                 elif env.type == MessageType.STOP:
                     self.safety.trigger_stop()
                     self._audio_buffer.clear()
+                    self.spotlight.hide()
                     await self.ws_mgr.send_to_pi(MessageType.STOP, {})
                     await self.ws_mgr.set_state(SystemState.STANDBY, "STOP active")
                     await self.emit_log("warn", "STOP activated from HUD.")
+
+                elif env.type == MessageType.LIVE_CAPTION:
+                    if not self._is_mic_muted_for_tts():
+                        cap_text = str(env.payload.get("text", "")).strip()
+                        if cap_text:
+                            self.overlay.show_caption(cap_text)
+                            await self.ws_mgr.broadcast_hud(
+                                MessageType.TRANSCRIPT,
+                                {"text": cap_text, "final": bool(env.payload.get("final", False)), "source": "live_caption"},
+                            )
 
                 elif env.type == MessageType.REQUEST_STATUS:
                     await self.execute_command("system status", source="hud")
@@ -1182,6 +1247,7 @@ class SkydiveHub:
     async def on_startup(self, _app: web.Application) -> None:
         self._loop = asyncio.get_running_loop()
         self.overlay.start()
+        self.spotlight.start()
         self.speaker.warm()
         self.hotkey.start()
         self._telemetry_task = asyncio.create_task(self._telemetry_loop())
@@ -1198,6 +1264,7 @@ class SkydiveHub:
         self.speaker.stop()
         self.relay.stop()
         self.hotkey.stop()
+        self.spotlight.stop()
         self.overlay.stop()
         self.timers.cancel_all()
         if self._telemetry_task:
@@ -1521,6 +1588,20 @@ class SkydiveHub:
                 self._mobile_ws_by_sess.get(sid, set()).discard(ws)
         return ws
 
+    async def handle_workflows_get(self, _request: web.Request) -> web.Response:
+        return web.json_response(
+            {
+                "ok": True,
+                "recording": self.workflows.recording_name,
+                "workflows": self.workflows.list_workflows(),
+            }
+        )
+
+    async def handle_workflow_delete(self, request: web.Request) -> web.Response:
+        wname = request.match_info.get("name", "")
+        ok = self.workflows.delete_workflow(wname)
+        return web.json_response({"ok": ok}, status=200 if ok else 404)
+
     def build_app(self) -> web.Application:
         app = web.Application(client_max_size=10 * 1024 * 1024)
         app.on_startup.append(self.on_startup)
@@ -1549,6 +1630,8 @@ class SkydiveHub:
         app.router.add_post("/api/command", self.handle_command_http)
         app.router.add_post("/api/voice", self.handle_voice_http)
         app.router.add_get("/api/memory", self.handle_memory_get)
+        app.router.add_get("/api/workflows", self.handle_workflows_get)
+        app.router.add_delete("/api/workflows/{name}", self.handle_workflow_delete)
         app.router.add_post("/api/memory/notes", self.handle_memory_note_add)
         app.router.add_delete("/api/memory/notes/{note_id}", self.handle_memory_note_delete)
         app.router.add_get("/ws/pi", self.handle_ws_pi)

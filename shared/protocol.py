@@ -42,6 +42,7 @@ class MessageType(str, Enum):
     AUDIO_CHUNK = "audio_chunk"
     AUDIO_END = "audio_end"
     TRANSCRIPT = "transcript"
+    LIVE_CAPTION = "live_caption"
     TTS_STATE = "tts_state"
 
     # Commands & agents

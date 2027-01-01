@@ -289,6 +289,9 @@ function connect() {
     pcStatus.classList.remove("offline");
     pcStatus.title = "PC Hub online";
     addLog("info", "Connected to BUDDY by HackLab.");
+    fetch("/api/status").then((r) => r.json()).then((d) => {
+      if (typeof d.cloud_stt_configured === "boolean") cloudSttConfigured = d.cloud_stt_configured;
+    }).catch(() => {});
   };
   ws.onclose = () => {
     pcStatus.classList.add("offline");
@@ -336,15 +339,21 @@ function connect() {
     } else if (msg.type === "tts_state") {
       if (p.speaking) {
         ttsMutedUntil = Number.POSITIVE_INFINITY;
-        // Abort any partial recording so BUDDY's own speaker output is never sent back!
+        // Abort any partial recording & live captions so BUDDY's own speaker output is never sent back!
         isSpeaking = false;
+        stopLiveCaptions();
         if (mediaRecorder && mediaRecorder.state === "recording") {
           mediaRecorder.onstop = null;
           try { mediaRecorder.stop(); } catch {}
         }
         recChunks = [];
       } else {
-        ttsMutedUntil = Date.now() + Number(p.cooldown_ms || 1500);
+        const waitMs = Number(p.cooldown_ms || 1500);
+        ttsMutedUntil = Date.now() + waitMs;
+        if (pcListening) {
+          if (liveRecRestartTimer) clearTimeout(liveRecRestartTimer);
+          liveRecRestartTimer = setTimeout(startLiveCaptions, waitMs + 80);
+        }
       }
     } else if (msg.type === "log") {
       addLog(p.level, p.message);
@@ -370,6 +379,10 @@ let vadWorker = null;
 let peakRms = 0;
 let loudFrames = 0;
 let ttsMutedUntil = 0;
+let cloudSttConfigured = true;
+let liveRec = null;
+let liveRecRestartTimer = null;
+let lastCaptionSentAt = 0;
 const VAD_THRESHOLD = 0.012;
 const PEAK_MIN_RMS = 0.018;
 const MIN_LOUD_FRAMES = 2;
@@ -460,9 +473,64 @@ function pumpPcMicLevel() {
   }
 }
 
+function startLiveCaptions() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR || liveRec || !pcListening) return;
+  try {
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = "en-IN";
+    rec.onresult = (ev) => {
+      if (!pcListening || Date.now() < ttsMutedUntil) return;
+      let interim = "";
+      let finalChunk = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const res = ev.results[i];
+        const t = (res[0] && res[0].transcript) ? res[0].transcript : "";
+        if (res.isFinal) finalChunk += t;
+        else interim += t;
+      }
+      const displayTxt = (finalChunk || interim).trim();
+      if (!displayTxt) return;
+      document.getElementById("lastTranscript").textContent = displayTxt;
+      const now = Date.now();
+      if (now - lastCaptionSentAt >= 90 || finalChunk) {
+        lastCaptionSentAt = now;
+        send("live_caption", { text: displayTxt, final: Boolean(finalChunk) });
+      }
+      // Zero-API-key fallback: execute voice command directly when no cloud STT key is set!
+      if (!cloudSttConfigured && finalChunk.trim().length >= 2) {
+        send("command", { text: finalChunk.trim() });
+      }
+    };
+    rec.onerror = () => {};
+    rec.onend = () => {
+      liveRec = null;
+      if (pcListening && Date.now() >= ttsMutedUntil) {
+        if (liveRecRestartTimer) clearTimeout(liveRecRestartTimer);
+        liveRecRestartTimer = setTimeout(startLiveCaptions, 320);
+      }
+    };
+    liveRec = rec;
+    rec.start();
+  } catch {
+    liveRec = null;
+  }
+}
+
+function stopLiveCaptions() {
+  if (liveRecRestartTimer) { clearTimeout(liveRecRestartTimer); liveRecRestartTimer = null; }
+  if (liveRec) {
+    try { liveRec.onend = null; liveRec.stop(); } catch {}
+    liveRec = null;
+  }
+}
+
 function stopPcMic() {
   pcListening = false;
   isSpeaking = false;
+  stopLiveCaptions();
   if (vadWorker) { try { vadWorker.postMessage("stop"); vadWorker.terminate(); } catch {} vadWorker = null; }
   if (vadTimer) { clearInterval(vadTimer); vadTimer = null; }
   if (mediaRecorder && mediaRecorder.state === "recording") {
@@ -512,8 +580,9 @@ async function startPcMic() {
     btnListen.textContent = "Listening";
     btnListen.classList.add("active-amber");
     setHudState("LISTENING", "Speak anytime — auto-VAD");
-    addLog("info", "Hands-free Auto-VAD mic active (background-safe).");
+    addLog("info", "Hands-free Auto-VAD mic active (background-safe + live captions).");
     startBackgroundVadTicker();
+    startLiveCaptions();
   } catch (err) {
     addLog("error", "PC mic error: " + err.message);
     setHudState("ERROR", "Mic permission denied");

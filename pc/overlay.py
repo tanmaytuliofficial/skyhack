@@ -32,6 +32,7 @@ _ACCENTS = {
     "ok": (250, 250, 250),
     "error": (220, 88, 100),
     "timer": (255, 255, 255),
+    "caption": (244, 244, 245),
 }
 _BAR_WEIGHTS = (0.45, 0.72, 0.96, 1.0, 0.92, 0.68, 0.42)
 
@@ -110,7 +111,7 @@ def _compose_island(
 
     pad = 2 * s
     radius = min((sh - pad * 2) // 2, radius_px * s)
-    active_mode = speaking or kind in ("listening", "thinking", "timer", "error")
+    active_mode = speaking or kind in ("listening", "thinking", "timer", "error", "caption")
     rim_alpha = 185 if active_mode else 95
     r, g, b = accent
 
@@ -254,6 +255,17 @@ class FloatingPillOverlay:
             # Keep expanded answer card visible long enough to read & hear the whole response
             dur = max(dur, min(16000, 2600 + len(clean) * 72))
         self._q.put((clean, kind, dur, auto_hold))
+
+    def show_caption(self, text: str, duration_ms: int = 2400) -> None:
+        """Stream live word-by-word interim captions smoothly on the Dynamic Island."""
+        if not self._running:
+            return
+        clean = " ".join((text or "").split()).strip()
+        if not clean:
+            return
+        if len(clean) > 120:
+            clean = "…" + clean[-118:]
+        self._q.put((clean, "caption", max(800, int(duration_ms)), False))
 
     def _run_tk(self) -> None:
         try:
@@ -401,7 +413,14 @@ class FloatingPillOverlay:
             canvas.delete("all")
             canvas.create_image(0, 0, anchor="nw", image=tk_img)
             if cur_expanded:
-                label_txt = "BUDDY  ·  SPEAKING" if self._speaking else ("BUDDY  ·  ERROR" if cur_kind == "error" else "BUDDY  ·  RESPONSE")
+                if self._speaking:
+                    label_txt = "BUDDY  ·  SPEAKING"
+                elif cur_kind == "caption":
+                    label_txt = "BUDDY  ·  LIVE"
+                elif cur_kind == "error":
+                    label_txt = "BUDDY  ·  ERROR"
+                else:
+                    label_txt = "BUDDY  ·  RESPONSE"
                 canvas.create_text(
                     58, 27,
                     anchor="w",

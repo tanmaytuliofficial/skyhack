@@ -41,6 +41,14 @@ def init_database(db_path: Path) -> sqlite3.Connection:
             project TEXT NOT NULL,
             note TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS workflows (
+            name TEXT PRIMARY KEY,
+            steps_json TEXT NOT NULL,
+            created_at REAL NOT NULL,
+            updated_at REAL NOT NULL,
+            run_count INTEGER DEFAULT 0
+        );
         """
     )
     conn.commit()

@@ -37,7 +37,7 @@ If a user handed you this repository and asked you to **"set up Buddy on my PC a
    $env:SKYDIVE_ROOT = (Get-Location).Path
    .\.venv\Scripts\python.exe -m unittest discover -s tests -v
    ```
-   Confirm all `10` tests pass (`OK`).
+   Confirm all `23` tests pass (`OK`).
 
 5. **Build the standalone Desktop & Start Menu app**
    ```powershell

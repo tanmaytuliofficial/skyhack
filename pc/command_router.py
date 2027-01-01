@@ -113,12 +113,16 @@ class CommandRouter:
         memory_agent: MemoryAgent,
         prefs: Any = None,
         timers: Any = None,
+        workflows: Any = None,
+        spotlight: Any = None,
     ) -> None:
         self.ai = ai
         self.safety = safety
         self.store = store
         self.prefs = prefs
         self.timers = timers
+        self.workflows = workflows
+        self.spotlight = spotlight
         self.agents = {
             "system_agent": system_agent,
             "browser_agent": browser_agent,
@@ -295,6 +299,117 @@ class CommandRouter:
                 f"{t_info}{note_part}"
             )
             return {"ok": True, "agent": "system_agent", "intent": {"intent": "system_status", "target": "briefing", "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg, "expression": "COOL", "show_answer": True}
+
+        # ---- Feature #4: Workflow Recorder ("Watch Me Once, Do It Forever") ----
+        if self.workflows is not None:
+            m_wf_rec = re.match(
+                r"^(?:record|start\s+recording|start|learn|create)\s+(?:a\s+)?workflow(?:\s+called|\s+named)?\s+(.+)$",
+                text.strip(" .,!"),
+                flags=re.I,
+            )
+            if m_wf_rec:
+                ok_w, msg_w = self.workflows.start_recording(m_wf_rec.group(1))
+                return {"ok": ok_w, "agent": "workflow_recorder", "intent": {"intent": "workflow_record", "target": self.workflows.recording_name, "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg_w, "expression": "COOL" if ok_w else "SURPRISED", "show_answer": True}
+
+            if low_s in ("stop recording", "save workflow", "finish workflow", "done recording", "workflow save", "save this workflow", "recording save kar"):
+                ok_w, msg_w, _wf = self.workflows.stop_and_save()
+                return {"ok": ok_w, "agent": "workflow_recorder", "intent": {"intent": "workflow_stop", "target": "", "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg_w, "expression": "HAPPY" if ok_w else "SURPRISED", "show_answer": True}
+
+            if low_s in ("cancel recording", "discard workflow", "abort workflow", "discard recording"):
+                ok_w, msg_w = self.workflows.cancel_recording()
+                return {"ok": ok_w, "agent": "workflow_recorder", "intent": {"intent": "workflow_cancel", "target": "", "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg_w, "expression": "IDLE", "show_answer": True}
+
+            if low_s in ("list workflows", "my workflows", "show workflows", "saved workflows", "workflows list"):
+                wfs = self.workflows.list_workflows()
+                if not wfs:
+                    msg_w = "No saved workflows yet. Say 'record workflow morning setup'."
+                else:
+                    msg_w = f"{len(wfs)} workflow(s): " + ", ".join(f"{w['name']} ({w['step_count']})" for w in wfs[:8])
+                return {"ok": True, "agent": "workflow_recorder", "intent": {"intent": "workflow_list", "target": "", "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg_w, "expression": "COOL", "show_answer": True}
+
+            m_wf_del = re.match(r"^(?:delete|remove|forget)\s+workflow\s+(.+)$", text.strip(" .,!"), flags=re.I)
+            if m_wf_del:
+                wname = m_wf_del.group(1).strip(" .,!?")
+                deleted = self.workflows.delete_workflow(wname)
+                msg_w = f"Deleted workflow '{wname}'." if deleted else f"Workflow '{wname}' not found."
+                return {"ok": deleted, "agent": "workflow_recorder", "intent": {"intent": "workflow_delete", "target": wname, "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg_w, "expression": "HAPPY" if deleted else "SURPRISED", "show_answer": True}
+
+            m_wf_run = re.match(r"^(?:run|replay|execute|play|do)\s+(?:my\s+)?workflow\s+(.+)$", text.strip(" .,!"), flags=re.I)
+            matched_wf = self.workflows.get_workflow(m_wf_run.group(1)) if m_wf_run else None
+            if not m_wf_run and not self.workflows.is_recording and len(low_s) >= 3:
+                # Direct saved workflow trigger by exact name (e.g. "morning setup")
+                exact_candidate = next((w for w in self.workflows.list_workflows() if w["name"] == low_s), None)
+                if exact_candidate:
+                    matched_wf = exact_candidate
+            if m_wf_run and matched_wf is None:
+                return {"ok": False, "agent": "workflow_recorder", "intent": {"intent": "workflow_run", "target": m_wf_run.group(1), "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": f"Workflow '{m_wf_run.group(1)}' not found.", "expression": "SURPRISED", "show_answer": True}
+            if matched_wf is not None and not self.workflows.is_recording:
+                return {
+                    "ok": True,
+                    "agent": "workflow_recorder",
+                    "intent": {"intent": "workflow_run", "target": matched_wf["name"], "agent": "system_agent", "risk": "low", "requires_confirmation": False},
+                    "message": f"Replaying workflow '{matched_wf['name']}' ({len(matched_wf['steps'])} steps)...",
+                    "workflow_name": matched_wf["name"],
+                    "workflow_steps": matched_wf["steps"],
+                    "expression": "COOL",
+                    "show_answer": True,
+                }
+
+        # ---- Feature #5: "Show Me Where" Screen Spotlight ----
+        if low_s in ("clear spotlight", "hide spotlight", "remove spotlight", "hide highlight", "clear highlight"):
+            if self.spotlight is not None:
+                self.spotlight.hide()
+            return {"ok": True, "agent": "spotlight", "intent": {"intent": "spotlight", "target": "clear", "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": "Spotlight cleared.", "expression": "IDLE", "show_answer": False}
+
+        spot_explicit = False
+        spot_target = ""
+        m_sp_exp = re.match(
+            r"^(?:show\s+me\s+where(?:\s+is|\s+the)?|highlight|point\s+(?:to|at)|spotlight|find\s+(?:the\s+)?(?:button|icon|tab|menu|link|box|field|setting))\s+(.+?)(?:\s+is)?$",
+            text.strip(" .,!?"),
+            flags=re.I,
+        )
+        m_sp_hi = re.match(r"^(.+?)\s+(?:button\s+|icon\s+|tab\s+|menu\s+)?kahan\s+hai$", text.strip(" .,!?"), flags=re.I)
+        m_sp_where = re.match(r"^where(?:'s|\s+is)\s+(?:the\s+)?(.+?)(?:\s+on\s+(?:my\s+|this\s+)?(?:screen|page|window|app))?$", text.strip(" .,!?"), flags=re.I)
+        if m_sp_exp:
+            spot_target = m_sp_exp.group(1).strip(" .,!?")
+            spot_explicit = True
+        elif m_sp_hi:
+            spot_target = m_sp_hi.group(1).strip(" .,!?")
+            spot_explicit = True
+        elif m_sp_where:
+            cand = m_sp_where.group(1).strip(" .,!?")
+            # Avoid stealing geography/general Q&A unless UI cue words are present
+            if re.search(r"\b(button|icon|tab|menu|link|box|field|input|search|setting|settings|toggle|switch|option|bar|panel|dialog|submit|save|send|close|sign\s+in|log\s*in)\b", text.lower()):
+                spot_target = cand
+                spot_explicit = True
+            else:
+                spot_target = cand
+                spot_explicit = False
+
+        if spot_target and len(spot_target) <= 60:
+            from pc.automation.ui_tree import find_element
+
+            uia_min = 0.62 if spot_explicit else 0.72
+            el, score = await asyncio.to_thread(find_element, spot_target, None, uia_min)
+            if el is not None:
+                lbl = f"{el['name'][:24]} · {int(score * 100)}%"
+                if self.spotlight is not None:
+                    self.spotlight.show_box(int(el["x"]), int(el["y"]), int(el["w"]), int(el["h"]), label=lbl, duration_ms=6500)
+                msg_sp = f"Highlighted '{el['name']}' ({el['role']}, match {int(score * 100)}%)."
+                self._remember_step(text, "spotlight", el["name"], msg_sp)
+                return {"ok": True, "agent": "spotlight", "intent": {"intent": "spotlight", "target": el["name"], "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg_sp, "expression": "COOL", "show_answer": True}
+            if spot_explicit:
+                # Fallback to Vision grounding for web canvas/icons not exposed in UIA
+                vision = self.agents["browser_agent"].browser.vision
+                loc = await asyncio.to_thread(vision.locate, spot_target)
+                if loc.get("found"):
+                    lbl = f"{str(loc.get('label', spot_target))[:24]} · VISION"
+                    if self.spotlight is not None:
+                        self.spotlight.show_point(int(loc["x"]), int(loc["y"]), label=lbl, duration_ms=6500)
+                    msg_sp = f"Spotlight on '{loc.get('label', spot_target)}' ({loc.get('ms', 0)}ms)."
+                    self._remember_step(text, "spotlight", spot_target, msg_sp)
+                    return {"ok": True, "agent": "spotlight", "intent": {"intent": "spotlight", "target": spot_target, "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": msg_sp, "expression": "COOL", "show_answer": True}
+                return {"ok": False, "agent": "spotlight", "intent": {"intent": "spotlight", "target": spot_target, "agent": "system_agent", "risk": "low", "requires_confirmation": False}, "message": f"Could not spot '{spot_target}' on screen.", "expression": "SURPRISED", "show_answer": True}
 
         # Open Link in Clipboard
         if any(k in low_s for k in ("open link in clipboard", "open clipboard link", "open copied link", "open url in clipboard", "copied link khol")):

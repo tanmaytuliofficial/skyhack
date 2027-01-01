@@ -10,7 +10,7 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-18181b?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Web%20%7C%20Pi%204-27272a?style=flat-square)
 ![UI](https://img.shields.io/badge/HUD-Monochrome%20Cockpit%20%2B%20MediaPipe-fafafa?style=flat-square&logoColor=000000)
-![Tests](https://img.shields.io/badge/Unit%20Tests-16%20passing-3f3f46?style=flat-square)
+![Tests](https://img.shields.io/badge/Unit%20Tests-23%20passing-3f3f46?style=flat-square)
 ![API Cost](https://img.shields.io/badge/AI%20Stack-Free%20Tier%20Ready-52525b?style=flat-square)
 
 [Live Website](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev) · [Phone Web App](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/) · [Download Windows v3.1](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/downloads/BUDDY-Windows-v3.1.zip) · [Quickstart](#-quickstart) · [Give to Your AI Agent](#-give-this-repo-to-your-ai-agent) · [Features](#-features)
@@ -66,7 +66,7 @@ Using **Antigravity, Claude Code, Cursor, Codex, or Windsurf**? Paste this promp
 Clone https://github.com/tanmaytuliofficial/skyhack.git on my Windows PC,
 read AGENTS.md, create .venv and install requirements.txt, ask me for
 my name and optional free Groq / Gemini / NVIDIA NIM API keys into .env,
-run the 16 unit tests, build the standalone "BUDDY" Desktop & Start Menu
+run the 23 unit tests, build the standalone "BUDDY" Desktop & Start Menu
 shortcut with BUILD_APP.bat, launch it, and verify http://127.0.0.1:9000/health.
 ```
 
@@ -82,6 +82,9 @@ shortcut with BUILD_APP.bat, launch it, and verify http://127.0.0.1:9000/health.
 - **Auto-Expanding Dynamic Island + Neural Voice** — Top-center floating black pill (`4×` supersampled, draggable, `×` close) that smoothly expands into a curved card to show full answers without truncation. 3-tier TTS waterfall (**Gemini `Charon` neural WAV** → **Google Translate `en-IN` MP3** → **offline Windows SAPI**) backed by a **3-layer acoustic echo guard** so BUDDY never triggers on its own voice.
 - **Global Phone Remote (Cloud Relay)** — Control your PC from anywhere via **[`/phone/`](https://buddy-by-hacklab.tanmaytulivlogs.workers.dev/phone/)** over a Cloudflare Durable Object relay (`RelayRoom`). Pair using your loopback-only **unique `BDY-XXXX-XXXX` device code + 6-digit PIN** (`CONNECT PHONE` in HUD) for commands, live telemetry, remote screen view, and phone-side vs PC-side screenshots.
 - **Native UIA Desktop Intelligence (`pc/automation/`)** — Persistent PowerShell `System.Windows.Automation` worker with state-bound `state_id` snapshots and `reconcile_ref` stale-click protection, `<untrusted_screen_data>` prompt-injection isolation, `32×18` luma/title diff verification, 2-strike loop-breaker, and JSONL traces (`logs/agent_traces.jsonl`).
+- **Workflow Recorder ("Watch Me Once, Do It Forever")** — Say `"record workflow morning setup"`, run your commands once, say `"save workflow"`, then replay anytime via `"morning setup"` or `"run workflow morning setup"`. Saved in SQLite with step caps and `STOP` safety checks.
+- **"Show Me Where" Screen Spotlight** — Ask `"show me where Settings is"` or `"highlight Save"` to draw an animated, click-through monochrome white corner-bracket box directly over your real Windows screen (UIA-first, Vision fallback — never steals focus or clicks).
+- **Live Streaming Dynamic Island Captions** — Streams word-by-word `en-IN` interim captions onto the floating Dynamic Island (`BUDDY · LIVE`) and HUD voice bar while listening (zero-key fallback executes commands directly when no cloud STT key is configured; auto-muted while BUDDY speaks).
 - **Smart Foreground Actions & Modes** — Hold `Caps Lock` (`0.3s`) anywhere for continuous listening. Supports YouTube autoplay, `"new repo"` / `"new doc"` / `"new sheet"`, WhatsApp Web chat/draft/send without hijacking focus, `CF_DIB` screenshot paste, `"polish clipboard"`, `"explain this error"`, `0 ms` safe math, async timers, self-learning `"no"` auto-undo, and `Developer` / `Focus` / `Record` modes.
 
 ### Visual Tour
@@ -135,6 +138,8 @@ shortcut with BUILD_APP.bat, launch it, and verify http://127.0.0.1:9000/health.
 | `last trace` / `why did that fail` | Summarizes the latest desktop automation JSONL trace |
 | `developer mode` / `focus mode` / `recording mode` | Switches desktop layout & apps |
 | `no` / `nahi` / `wrong` | Auto-undoes last action and learns voice corrections |
+| `record workflow <name>` → `save workflow` | Records commands into SQLite; replay by saying `<name>` or `run workflow <name>` |
+| `show me where <button>` / `highlight <target>` | Draws click-through white corner-bracket spotlight on the real screen (`clear spotlight` hides) |
 | `stop` / `ruk` | Emergency stop — halts active autonomous actions |
 
 **HUD Hand Gestures (`CAMERA ON`):** Point = cursor · Hover `0.65s` = click · Pinch + vertical drag = dial (volume/brightness) · Open palm `0.7s` = listen · Fist `0.7s` = stop · Thumbs up = play/pause · Peace = switch PC/Pi panel.
@@ -213,7 +218,7 @@ skyhack/
 ├── pi/               # Optional Raspberry Pi 4 320×240 visor, voice node & USB HID server
 ├── shared/           # Pydantic WebSocket protocol & message schemas
 ├── showcase/         # Interactive showcase site & README visual assets
-├── tests/            # 16 unit tests (airkeys, auth, protocol, safety, telemetry)
+├── tests/            # 23 unit tests (airkeys, auth, protocol, safety, telemetry, v3.2 features)
 ├── INSTALL_BUDDY.bat # 1-click Windows setup
 ├── BUILD_APP.bat     # Creates standalone Desktop & Start Menu "BUDDY" shortcut
 ├── LAUNCH_BUDDY.ps1  # Zero-console Windows app launcher
